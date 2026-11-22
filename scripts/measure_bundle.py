@@ -100,7 +100,6 @@ def measure(bundle, texels_per_metre=None):
         "p99": round(float(np.percentile(tilt, 99)), 2),
         "share_over_5": round(float(np.mean(tilt > 5)), 4),
     }
-    # Normal tilt per band: the same stack on the normal's slope field, as a share of slope energy.
     ao = load(bundle / "ao.png")
     out["ao"] = {
         "mean": round(float(ao.mean()), 4),
@@ -158,8 +157,8 @@ def main(argv):
         return 0
     for r in results:
         h = r["height"]
-        print(f"{r['bundle']}: span {h['span_mm']} mm, height rms mm fine {h['fine_1_4mm']} mid {h["mid_4_32mm"]} "
-              f"coarse {h["coarse_32mm"]}, std {h['std_unit']}")
+        print(f"{r['bundle']}: span {h['span_mm']} mm, height rms mm fine {h['fine_1_4mm']} mid {h['mid_4_32mm']} "
+              f"coarse {h['coarse_32mm']}, std {h['std_unit']}")
         t = r["normal_tilt_deg"]
         print(f"  normal tilt mean {t['mean']} p50 {t['p50']} p90 {t['p90']} p99 {t['p99']} >5deg {t['share_over_5']}")
         a = r["ao"]
