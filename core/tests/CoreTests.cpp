@@ -44,7 +44,7 @@ int main() {
     constexpr unsigned n = 32;
     auto source = solid(n, 128);
     auto recipe = PBRLabDefaultRecipe(PBRLabPresetFlat);
-    assert(std::strcmp(PBRLabVersion(), "1.5.0") == 0);
+    assert(std::strcmp(PBRLabVersion(), "1.6.0") == 0);
     auto* flat = derive(source, n, recipe);
     auto a = map(flat, PBRLabMapAlbedo), hm = map(flat, PBRLabMapHeight);
     auto no = map(flat, PBRLabMapNormal), ro = map(flat, PBRLabMapRoughness);
@@ -455,6 +455,125 @@ int main() {
         }
         auto stoneGuided = PBRLabDefaultRecipe(PBRLabPresetStone);
         stoneGuided.guide_normal_weight = 1;
+        // 1.6.0 learned amplitude: the learned form keeps the slope the estimator saw instead of being rescaled to the
+        // prior, and the photo detail keeps the whole target; amplitude 0 is the 1.5.0 fusion (rms slope = the target).
+        {
+            auto steep = makeGuide(12);
+            auto keptRecipe = PBRLabDefaultRecipe(PBRLabPresetCoatedMetal);
+            keptRecipe.guide_normal_weight = 1;
+            assert(keptRecipe.learned_form_amplitude == 1 && keptRecipe.baked_light_removal == 1 && keptRecipe.detail_evenness == 0);
+            auto priorRecipe = keptRecipe;
+            priorRecipe.learned_form_amplitude = 0;
+            auto* kept = guided(spotted, steep, keptRecipe);
+            auto* prior = guided(spotted, steep, priorRecipe);
+            const auto ki = PBRLabGetDerivationInfo(kept), pi = PBRLabGetDerivationInfo(prior);
+            std::cout << "learned amplitude: guide slope " << ki.learned_form_rms_slope << ", kept " << ki.rms_slope
+                      << " vs 1.5.0 " << pi.rms_slope << "\n";
+            assert(std::fabs(pi.rms_slope - .12f) < .012f);                  // 1.5.0: the prior sets the slope.
+            // 1.6.0: the learned slope is kept and the photo detail adds the target in quadrature.
+            assert(ki.learned_form_rms_slope > .12f && ki.rms_slope > ki.learned_form_rms_slope && ki.rms_slope > 1.3f * pi.rms_slope);
+            // AO follows the deeper relief.
+            auto meanAO = [&](const PBRLabResult* r) {
+                auto a = map(r, PBRLabMapAO); double sum = 0;
+                for (unsigned i = 0; i < m * m; ++i) sum += a.pixels[i * 4];
+                return sum / (m * m * 255.0);
+            };
+            assert(meanAO(kept) < meanAO(prior) - .005);
+            // Never amplified past the estimator: a gentle guide keeps (at most) its own slope.
+            auto gentle = makeGuide(1);
+            auto* soft = guided(spotted, gentle, keptRecipe);
+            const auto si = PBRLabGetDerivationInfo(soft);
+            std::cout << "learned amplitude, gentle guide: slope " << si.learned_form_rms_slope << ", kept " << si.rms_slope << "\n";
+            assert(si.learned_form_rms_slope < .05f && si.rms_slope < 1.02f * std::hypot(.12f, si.learned_form_rms_slope));
+            for (auto* r : {kept, prior, soft}) PBRLabFreeResult(r);
+        }
+        // 1.6.0 baked lighting: an albedo shaded by its own relief under a directional light is de-lit (the shading the
+        // learned relief explains is divided out), while an albedo that does not follow the relief is left byte-exact.
+        {
+            auto relief = makeGuide(6);
+            auto srgb = [](double v) {
+                v = std::clamp(v, 0.0, 1.0);
+                return static_cast<uint8_t>(std::lround(255 * (v <= .0031308 ? 12.92 * v : 1.055 * std::pow(v, 1 / 2.4) - .055)));
+            };
+            auto linearOf = [](uint8_t b) { double c = b / 255.0; return c <= .04045 ? c / 12.92 : std::pow((c + .055) / 1.055, 2.4); };
+            std::vector<uint8_t> lit(m * m * 4, 255), plain(m * m * 4, 255);
+            std::vector<double> light(m * m);
+            uint32_t seed = 77;
+            for (size_t i = 0; i < m * m; ++i) {
+                const double nx = relief[i * 4] / 127.5 - 1, ny = relief[i * 4 + 1] / 127.5 - 1, nz = relief[i * 4 + 2] / 127.5 - 1;
+                light[i] = std::max(.05, (-.5 * nx + .5 * ny + .7 * nz) / std::sqrt(.99)); // From the upper left (+Y up).
+                seed = seed * 1664525u + 1013904223u;
+                const double albedo = .25 + .1 * ((seed >> 24) / 255.0);
+                for (int c = 0; c < 3; ++c) { lit[i * 4 + c] = srgb(albedo * light[i]); plain[i * 4 + c] = srgb(albedo * .8); }
+            }
+            auto recipe16 = PBRLabDefaultRecipe(PBRLabPresetStone);
+            recipe16.guide_normal_weight = 1;
+            auto lightCorrelation = [&](const uint8_t* rgba) {
+                double sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+                for (size_t i = 0; i < m * m; ++i) {
+                    const double a = std::log(linearOf(rgba[i * 4 + 1]) + .01), b = light[i];
+                    sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b;
+                }
+                const double n = double(m) * m;
+                return (sab / n - sa / n * sb / n) / std::sqrt((saa / n - sa / n * sa / n) * (sbb / n - sb / n * sb / n));
+            };
+            auto* delit = guided(lit, relief, recipe16);
+            const auto di = PBRLabGetDerivationInfo(delit);
+            const double before = lightCorrelation(lit.data()), after = lightCorrelation(map(delit, PBRLabMapAlbedo).pixels);
+            std::cout << "baked lighting: explained " << di.baked_lighting << ", removed " << di.baked_lighting_removed
+                      << ", albedo/light correlation " << before << " -> " << after << "\n";
+            assert(di.baked_lighting > .3f && di.baked_lighting_removed == 1);
+            assert(before > .3 && std::fabs(after) < .25 * before);
+            // The shading still shapes the relief: the de-lit derivation keeps the guided relief.
+            assert(di.rms_slope > .1f);
+            // Removal off: the albedo is the source, byte for byte (the measure is still recorded).
+            auto keep = recipe16;
+            keep.baked_light_removal = 0;
+            auto* untouched = guided(lit, relief, keep);
+            assert(std::memcmp(map(untouched, PBRLabMapAlbedo).pixels, lit.data(), lit.size()) == 0);
+            assert(PBRLabGetDerivationInfo(untouched).baked_lighting > .3f && PBRLabGetDerivationInfo(untouched).baked_lighting_removed == 0);
+            // An albedo that does not follow the relief: nothing explained, nothing changed.
+            auto* flatLit = guided(plain, relief, recipe16);
+            assert(PBRLabGetDerivationInfo(flatLit).baked_lighting < .03f && PBRLabGetDerivationInfo(flatLit).baked_lighting_removed == 0);
+            assert(std::memcmp(map(flatLit, PBRLabMapAlbedo).pixels, plain.data(), plain.size()) == 0);
+            // Without a guide nothing is measured.
+            auto* unguided = derive(lit, m, PBRLabDefaultRecipe(PBRLabPresetStone));
+            assert(PBRLabGetDerivationInfo(unguided).baked_lighting == -1.0f);
+            assert(std::memcmp(map(unguided, PBRLabMapAlbedo).pixels, lit.data(), lit.size()) == 0);
+            for (auto* r : {delit, untouched, flatLit, unguided}) PBRLabFreeResult(r);
+        }
+        // 1.6.0 detail evenness: quiet regions keep fine relief beside strong edges. Left half: faint noise; right half:
+        // the same noise plus strong bars. Evenness lifts the left half's share of the normal tilt.
+        {
+            std::vector<uint8_t> panel(m * m * 4, 255);
+            uint32_t seed = 5;
+            for (unsigned y = 0; y < m; ++y) for (unsigned x = 0; x < m; ++x) {
+                seed = seed * 1664525u + 1013904223u;
+                double value = 140 + 6 * (((seed >> 24) & 255) / 255.0 - .5);
+                if (x >= m / 2 && (y % 32) < 3) value -= 90;
+                const size_t i = (y * m + x) * 4;
+                panel[i] = panel[i + 1] = panel[i + 2] = static_cast<uint8_t>(value);
+            }
+            auto tiltShare = [&](const PBRLabResult* r) {
+                auto nm = map(r, PBRLabMapNormal);
+                double left = 0, all = 0;
+                for (unsigned y = 0; y < m; ++y) for (unsigned x = 0; x < m; ++x) {
+                    const size_t i = (y * m + x) * 4;
+                    const double t = std::hypot(nm.pixels[i] / 127.5 - 1, nm.pixels[i + 1] / 127.5 - 1);
+                    all += t; if (x < m / 2) left += t;
+                }
+                return left / all;
+            };
+            auto plainRecipe = PBRLabDefaultRecipe(PBRLabPresetCoatedMetal);
+            auto evenRecipe = plainRecipe;
+            evenRecipe.detail_evenness = .5f;
+            auto* uneven = derive(panel, m, plainRecipe);
+            auto* even = derive(panel, m, evenRecipe);
+            const double a = tiltShare(uneven), b = tiltShare(even);
+            std::cout << "detail evenness: quiet half's tilt share " << a << " -> " << b << "\n";
+            assert(b > a * 1.3 && std::fabs(PBRLabGetDerivationInfo(even).rms_slope - PBRLabGetDerivationInfo(uneven).rms_slope) < .01f);
+            PBRLabFreeResult(uneven); PBRLabFreeResult(even);
+        }
         // 3. The learned field orients albedo detail: dark-where-raised flips the default polarity.
         auto* fused = guided(spotted, guide, stoneGuided);
         info = PBRLabGetDerivationInfo(fused);
@@ -801,10 +920,11 @@ int main() {
             seed = seed * 1664525u + 1013904223u;
             grain[i] = grain[i + 1] = grain[i + 2] = static_cast<uint8_t>(120 + ((seed >> 24) & 31));
         }
-        auto run = [&](bool measured, float strengthScale) {
+        auto run = [&](bool measured, float strengthScale, float amplitude = 0) {
             auto r = PBRLabDefaultRecipe(PBRLabPresetStone);
             r.guide_normal_weight = 1;
             r.height_strength *= strengthScale;
+            r.learned_form_amplitude = amplitude; // 0: the 1.5.0 fusion, where learned form follows the target.
             PBRLabInput in{grain.data(), m * 4, nullptr, 0, nullptr, 0, m, m, guide.data(), m * 4};
             in.guide_normals_measured = measured ? 1 : 0;
             char err[256]{};
@@ -826,6 +946,11 @@ int main() {
         assert(measuredLow.rms_slope > .9f * measuredFull.measured_form_rms_slope);
         assert(learnedLow.rms_slope < .4f * learnedFull.rms_slope);
         assert(measuredLow.rms_slope > 1.3f * learnedLow.rms_slope);
+        // 1.6.0 learned amplitude: learned form also keeps the slope the estimator saw at a quarter of the target.
+        auto keptFull = run(false, 1, 1), keptLow = run(false, .25f, 1);
+        std::cout << "learned amplitude: surface " << keptFull.rms_slope << " / " << keptLow.rms_slope << ", guide "
+                  << keptLow.learned_form_rms_slope << "\n";
+        assert(keptLow.rms_slope > .9f * keptLow.learned_form_rms_slope && keptLow.rms_slope > 1.8f * learnedLow.rms_slope);
     }
     // Material operations (MaterialOps.cpp): layering, variants, larger tiles, measured guides.
     {

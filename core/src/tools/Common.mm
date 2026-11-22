@@ -40,6 +40,9 @@ NSDictionary* recipeDictionary(const PBRLabRecipe& r) {
         @"tile_metres": @(r.tile_metres),
         @"roughness_albedo_limit": @(r.roughness_albedo_limit),
         @"substrate_relief": @(r.substrate_relief),
+        @"learned_form_amplitude": @(r.learned_form_amplitude),
+        @"baked_light_removal": @(r.baked_light_removal),
+        @"detail_evenness": @(r.detail_evenness),
         @"seamless_mode": r.seamless_mode == 1 ? @"cut" : @"blend",
         @"albedo_repair": @[@"off", @"blend", @"quilt", @"auto"][r.albedo_repair]
     };

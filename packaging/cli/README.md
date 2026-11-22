@@ -7,11 +7,12 @@ Turn a photograph into an editable set of game-ready PBR texture maps, from the 
 - **One photo in, a full PBR material out.** Albedo, 16-bit height, normal, roughness and ambient occlusion, plus cavity, convexity, slope and edge masks, an optional bent normal and a packed ORM map. A 1K material takes about a tenth of a second on Apple silicon.
 - **Learned geometry.** `--learned` runs Microsoft's MoGe-2 normal estimator on the Neural Engine and fuses it with the photo's detail, so mortar reads as recessed between bricks and grout between tiles. The model ships with the download.
 - **Seamless tiling.** `--repair-albedo auto` rebuilds the photo so it repeats on both axes, cutting along the least visible seam instead of blurring the edges.
-- **39 material presets.** Start from a tuned recipe: brick, cobblestones, concrete, plaster, tile, wood planks, bark, soil, gravel, grass, denim, leather, brushed and rusted steel, copper, plastic and more (`--list-presets`).
+- **48 material presets.** Start from a tuned recipe: brick, cobblestones, concrete, plaster, tile, wood planks, bark, soil, gravel, grass, denim, leather, brushed and rusted steel, copper, plastic, and industrial surfaces (painted and bare sheet metal, riveted plate, perforated sheet, grating, rubber flooring, quilted insulation, technical fabric, moulded tiles) (`--list-presets`).
+- **Depth from the image, not a flat prior.** With learned geometry the relief keeps the depth the estimator saw (rivets, seams, perforations), lighting painted into the colour map is divided out of the albedo and used as a height cue instead, and ambient occlusion reaches broad valleys such as ribs and quilting.
 - **Bring your own maps.** Start from a hand-painted albedo (`--authored`) and drop in your own height, normal, roughness, AO or metalness maps; Material Lab fills in the rest and keeps everything consistent.
 - **Clean materials.** Remove uneven lighting (`--equalize`), physically based ambient occlusion, roughness that follows the surface's texture rather than its paint colour, relief that still reads from a few metres away (seams, fasteners, chips and dents), and metalness only when you assign it.
 - **Export anywhere.** glTF, USDZ, MaterialX, Unreal, Unity (URP, Built-in and HDRP), Godot, Blender, Substance 3D, Roblox and Minecraft (LabPBR), with OpenGL or DirectX normals.
-- **Built for pipelines.** Catalog batches with `--jobs`, JSON reports, watch folders, recipe files, and recipes saved in the Material Lab Mac app.
+- **Built for pipelines.** One command per folder: a `material-lab.json` beside the images sets presets by file name or sidecar class, learned geometry, size and exports, so `material-lab --catalog DIR --output OUT` needs no flags. Also catalog batches with `--jobs`, JSON reports, watch folders, recipe files, and recipes saved in the Material Lab Mac app.
 - **Inspect anything.** `--info`, `--contact-sheet`, `--diff` and a lit `--preview` render for any bundle.
 - **Works with Claude and other agents.** `material-lab mcp` is a Model Context Protocol server: an agent can derive, look at and export materials for you.
 - **Private.** No account and no network: everything happens on your Mac.
@@ -41,6 +42,16 @@ tar -xzf material-lab-1.4.0-macos-arm64.tar.gz
 sudo cp -R material-lab-1.4.0-macos-arm64/{bin,share} /usr/local/
 ```
 
+### From a source checkout
+
+```sh
+scripts/install_cli.sh                      # builds and installs to ~/.local (bin, share/material-lab, man page, completions)
+scripts/install_cli.sh --prefix /opt/tools --test --model path/to/MoGe2Normals.mlmodelc
+material-lab --version                      # CLI, derivation core, commit, and the learned model --learned will use
+```
+
+The script never runs Homebrew; it tells you when another `material-lab` comes first on your `PATH`.
+
 Keep `bin/material-lab` and `share/material-lab/` together so `--learned` finds the bundled model. The binary is signed with a Developer ID but not yet notarized. If you downloaded the archive with a browser, macOS may refuse to run it the first time; clear the quarantine flag with `xattr -dr com.apple.quarantine material-lab-1.4.0-macos-arm64`.
 
 ## Quick start
@@ -55,7 +66,10 @@ material-lab --info wall.pbrmaterial
 material-lab --contact-sheet wall.pbrmaterial --output wall-maps.png
 material-lab --preview wall.pbrmaterial --output wall-lit.png     # on a sphere, and tiled 2 x 2
 
-# A whole folder, two at a time, with a report:
+# A folder of colour maps, set up once in its material-lab.json (see "Folder recipes" below):
+material-lab --catalog maps --output materials
+
+# A whole catalog, two at a time, with a report:
 material-lab --catalog catalog.json --output materials --recipe slate.json --jobs 2 --report report.json
 
 # Derive anything dropped into a folder:
@@ -76,6 +90,26 @@ material-lab --input wall.jpg --output wall-scan --guide-measured depth.png --me
 ```
 
 `man material-lab` documents every option.
+
+## Folder recipes
+
+Put a `material-lab.json` beside the images; `--catalog DIR`, `--watch DIR` and a single `--input` in that folder all use it:
+
+```json
+{
+  "defaults": {"preset": "painted-sheet-metal", "learned": true, "bent-normal": true,
+               "repair-albedo": "auto", "tile-metres": 1, "jobs": 2, "also-export": ["glb"]},
+  "rules": [
+    {"match": "*riveted*", "preset": "riveted-plate"},
+    {"match": "*perforated*", "preset": "perforated-sheet"},
+    {"class": "fabric", "preset": "quilted-insulation"},
+    {"class": "rubber", "preset": "rubber-flooring"}
+  ],
+  "exclude": ["*-preview.png"]
+}
+```
+
+Keys are option names without the leading dashes. An optional sidecar `NAME.json` beside an image gives its `class` (matched by rules), `label`, `id`, `real_size_m`, `preset`, `metalness` and further options in a `material_lab` object; other keys are ignored. Later settings win: defaults, matching rules in order, the sidecar, then the command line. `--folder-recipe FILE` names another recipe and `--no-folder-recipe` ignores them.
 
 ## Use it from Claude (MCP)
 
@@ -101,7 +135,7 @@ Then ask, for example: "Make a tileable material from ~/Pictures/wall.jpg, show 
 
 | Tool | What it does |
 | --- | --- |
-| `list_presets`, `list_formats` | the 39 material presets and the 11 export formats |
+| `list_presets`, `list_formats` | the 48 material presets and the 11 export formats |
 | `derive_material` | a photo (or a hand-made albedo and your own maps) to a `.pbrmaterial` bundle, with every recipe option, 4K/8K `resolution` and a measured `guide_measured` |
 | `preview_material` | returns an image: every map on one sheet, or a lit render on a sphere and a 2 × 2 tiling |
 | `inspect_material`, `validate_material`, `diff_materials` | recipe, provenance and measures; strict validation; comparison |

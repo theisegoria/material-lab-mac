@@ -39,6 +39,7 @@ Requirements: Xcode 27, an Apple Silicon Mac, CMake and Ninja. XcodeGen regenera
     ./scripts/build_and_run.sh cli        # builds the CLI and runs the core and CLI tests
     ./scripts/build_and_run.sh mac        # builds and opens build/macos/MaterialLab.app
     ./scripts/build_and_run.sh ios-sim    # builds the iOS app for the simulator, unsigned
+    ./scripts/install_cli.sh              # builds the CLI and installs it, its man page and completions to ~/.local
 
 The learned-geometry model is not in the repository. [docs/LEARNED_NORMALS.md](docs/LEARNED_NORMALS.md) shows how to fetch the pinned weights and convert them; the app also accepts a model installed through Settings. `scripts/package_macos_release.sh VERSION` builds, bundles the model, signs and packages the `.dmg`.
 
@@ -47,6 +48,7 @@ The learned-geometry model is not in the repository. [docs/LEARNED_NORMALS.md](d
     build/core/material-lab --input photo.png --output brick.pbrmaterial --label "red brick" --preset stone \
         --polarity -1 --equalize 0.6 --seamless 0.15 --learned-normals third_party/moge/build/MoGe2Normals.mlmodelc
     build/core/material-lab --validate brick.pbrmaterial
+    build/core/material-lab --catalog textures --output materials   # a folder, set up by its material-lab.json
 
 See [core/README.md](core/README.md) for every flag, catalog batches, and the optional offline pre-upscale hook.
 

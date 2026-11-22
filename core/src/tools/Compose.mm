@@ -72,6 +72,9 @@ PBRLabRecipe recipeOf(NSDictionary* r) {
     num(@"tile_metres", recipe.tile_metres);
     num(@"roughness_albedo_limit", recipe.roughness_albedo_limit);
     num(@"substrate_relief", recipe.substrate_relief);
+    num(@"learned_form_amplitude", recipe.learned_form_amplitude);
+    num(@"baked_light_removal", recipe.baked_light_removal);
+    num(@"detail_evenness", recipe.detail_evenness);
     if ([r[@"seamless_mode"] isKindOfClass:[NSString class]]) recipe.seamless_mode = [r[@"seamless_mode"] isEqualToString:@"cut"] ? 1 : 0;
     if ([r[@"albedo_repair"] isKindOfClass:[NSString class]]) {
         NSUInteger index = [@[@"off", @"blend", @"quilt", @"auto"] indexOfObject:r[@"albedo_repair"]];

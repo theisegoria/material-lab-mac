@@ -9,7 +9,9 @@ repairs=(off auto quilt blend)
 _arguments -s \
   '--input[source image]:image:_files -g "*.(png|jpg|jpeg|tif|tiff|heic|webp)(-.)"' \
   '--output[output bundle, folder or file]:path:_files' \
-  '--catalog[catalog JSON]:catalog:_files -g "*.json(-.)"' \
+  '--catalog[catalog JSON or folder of images]:catalog:_files' \
+  '--folder-recipe[folder recipe JSON instead of material-lab.json]:recipe:_files -g "*.json(-.)"' \
+  '--no-folder-recipe[ignore folder recipes and sidecars]' \
   '--watch[folder to watch for new images]:folder:_files -/' \
   '--validate[bundle or capture to validate]:path:_files' \
   '--label[semantic label]:label:' \
@@ -25,6 +27,9 @@ _arguments -s \
   '--mid-relief-share[4-30 mm relief floor 0..0.8]:value:' \
   '--tile-metres[physical tile width in metres]:value:' \
   '--substrate-relief[flat preset surface unevenness 0..1]:value:' \
+  '--detail-evenness[lift fine relief in quiet regions 0..1]:value:' \
+  '--learned-form-amplitude[learned relief keeps this x its own slope 0..2]:value:' \
+  '--baked-light-removal[divide painted-in shading out of the albedo 0..1]:value:' \
   '--ao-radius[occlusion radius in pixels]:value:' \
   '--ao-strength[occlusion depth 0..4]:value:' \
   '--equalize[remove lighting 0..1]:value:' \

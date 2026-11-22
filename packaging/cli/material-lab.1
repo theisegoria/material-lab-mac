@@ -1,4 +1,4 @@
-.Dd November 17, 2026
+.Dd November 23, 2026
 .Dt MATERIAL-LAB 1
 .Os macOS
 .Sh NAME
@@ -9,6 +9,9 @@
 .Fl -input Ar image
 .Fl -output Ar bundle
 .Op Ar recipe options
+.Nm
+.Fl -catalog Ar folder
+.Fl -output Ar folder
 .Nm
 .Fl -catalog Ar catalog.json
 .Fl -output Ar folder
@@ -79,8 +82,24 @@ Largest allowed correlation between roughness and brightness, so dark paint is n
 Physical width of the tile (0 = unknown, taken as 1 m) and the least share of the surface slope kept in 4-30 mm relief such as seams, fasteners and dents (default 0.35; 0 turns it off).
 .It Fl -substrate-relief Ar 0..1
 Flat preset only: a slight, artwork-independent unevenness of the printed or painted surface (default 0).
+.It Fl -detail-evenness Ar 0..1
+Lift fine relief in quiet regions, such as paint or plate faces, toward the level of the busiest regions (at most
+4 times; default 0, the Industrial presets 0.3 to 0.5).
+.It Fl -learned-form-amplitude Ar 0..2
+With learned or guide normals: the learned relief keeps this multiple of the slope the estimator saw, instead of being
+scaled to the preset, and the photograph's fine detail keeps the whole preset slope (default 1; 0 restores the
+derivation core 1.5.0 fusion).
+.It Fl -baked-light-removal Ar 0..1
+With learned or guide normals: divide out of the albedo the shading that the learned relief explains, such as a
+highlight on one side of each rivet or a shadowed rib flank; it still shapes the relief (default 1; 0 keeps the
+albedo).
+The manifest records the share of shading found
+.Pq Ql relief.baked_lighting
+and removed.
 .It Fl -ao-radius Ar 0..64 , Fl -ao-strength Ar 0..4 , Fl -bent-normal
-Ambient occlusion search radius in pixels, depth exaggeration, and an optional bent-normal map.
+Ambient occlusion search radius in pixels of a 1024 tile (it scales with the size), depth exaggeration, and an
+optional bent-normal map.
+Radii of 24 to 32 reach broad valleys such as pressed ribs, quilting and tile bevels.
 .It Fl -equalize Ar 0..1
 Remove uneven lighting from the photograph before it becomes false relief.
 .It Fl -repair-albedo Ar off | blend | quilt | auto
@@ -239,6 +258,10 @@ Explicit options still override it.
 Use a recipe saved in the Material Lab Mac app.
 .It Fl -save-recipe Ar file
 Write the effective recipe as JSON; on its own, writes it and exits.
+.It Fl -catalog Ar folder
+Derive every image in a folder (png, jpg, tif, heic, webp), with its folder recipe and sidecars when it has them
+(see
+.Sx FOLDER RECIPES ) .
 .It Fl -catalog Ar catalog.json
 Derive every reviewed item of a catalog: a JSON object whose
 .Ql items
@@ -259,7 +282,72 @@ Write per-item status, time, errors and exports.
 Derive every image dropped into the folder, once its size is stable, until interrupted.
 .It Fl -also-export Ar formats
 Comma-separated export formats written beside each derived bundle.
+.It Fl -folder-recipe Ar file , Fl -no-folder-recipe
+Use this folder recipe instead of the source folder's
+.Pa material-lab.json ,
+or ignore folder recipes and sidecars.
 .El
+.Sh FOLDER RECIPES
+A
+.Pa material-lab.json
+in the source folder sets the options for every image in it, so a folder derives with
+.Dl material-lab --catalog folder --output out
+and no other options.
+It applies to
+.Fl -catalog Ar folder ,
+.Fl -watch Ar folder
+and a single
+.Fl -input
+in that folder.
+.Bd -literal -offset indent
+{
+  "defaults": {"preset": "painted-sheet-metal", "learned": true,
+               "bent-normal": true, "repair-albedo": "auto",
+               "tile-metres": 1, "jobs": 2},
+  "rules": [
+    {"match": "*riveted*", "preset": "riveted-plate"},
+    {"match": "*perforated*", "preset": "perforated-sheet"},
+    {"class": "fabric", "preset": "quilted-insulation"},
+    {"class": "rubber", "preset": "rubber-flooring", "metalness": 0}
+  ],
+  "exclude": ["*-preview.png"]
+}
+.Ed
+.Pp
+Keys are option names without their leading dashes (an underscore may stand for a dash):
+a string or number is the option's value, true adds the option, false or null leaves it out, and a list is joined with
+commas (for
+.Ql also-export ) .
+Relative paths are read from the recipe's folder.
+.Ql jobs ,
+.Ql report ,
+.Ql keep-going
+and
+.Ql include-unreviewed
+apply to the whole batch and belong in
+.Ql defaults .
+A rule applies when its
+.Ql match
+file-name pattern (case-insensitive) and its
+.Ql class
+both fit.
+.Pp
+Each image may have a sidecar
+.Pa NAME.json
+beside it, giving its
+.Ql class
+(matched by rules),
+.Ql label ,
+.Ql id ,
+.Ql real_size_m
+(the tile width in metres),
+.Ql preset ,
+.Ql metalness ,
+and further options in a
+.Ql material_lab
+object; other keys are ignored.
+Options apply in this order, later ones winning: defaults, each matching rule in order, the sidecar, then the command
+line.
 .Sh BUNDLE TOOLS
 Each tool validates its bundles first.
 .Bl -tag -width Ds
@@ -323,6 +411,14 @@ Derive a brick wall with learned geometry, rebuild it to tile, and export for Un
 .Bd -literal -offset indent
 material-lab --input wall.jpg --output wall --label "red brick" \e
     --preset red-brick --learned --repair-albedo auto --also-export unreal
+.Ed
+.Pp
+Derive a folder of generated colour maps with its
+.Pa material-lab.json
+(see
+.Sx FOLDER RECIPES ) :
+.Bd -literal -offset indent
+material-lab --catalog maps --output materials
 .Ed
 .Pp
 Turn a folder of photographs into bundles and glTF files, two at a time:
