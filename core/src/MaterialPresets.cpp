@@ -15,6 +15,7 @@ struct Spec {
     float metalness = -1;     // >= 0 assigns metalness
     float normalStrength = 1;
     float equalize = 0;
+    float evenness = 0;       // detail_evenness (1.6.0)
 };
 
 // height: relief amplitude (0.22 = the prior's target slope); roughness: perceptual base; variation: spread.
@@ -66,6 +67,18 @@ const Spec kSpecs[] = {
     {"plastic", "Plastic", "Synthetic", PBRLabPresetCoatedMetal, .04f, .36f, .15f, 6, .6f},
     {"rubber", "Rubber", "Synthetic", PBRLabPresetOrganic, .1f, .9f, .15f, 6, .9f},
     {"cardboard", "Cardboard", "Synthetic", PBRLabPresetFabric, .08f, .92f, .2f, 6, .8f},
+    // Industrial (1.6.0): manufactured panels and floors, tuned on generated 2048-pixel colour maps with learned normals
+    // (docs/DERIVATION.md, "Industrial presets"). Their AO radius reaches pressed ribs, quilting and tile bevels, and
+    // detail evenness keeps paint and plate faces from going flat beside strong fastener edges.
+    {"painted-sheet-metal", "Painted sheet metal", "Industrial", PBRLabPresetCoatedMetal, .16f, .45f, .25f, 24, 1.0f, 1, -1, 1, 0, .5f},
+    {"bare-sheet-metal", "Bare sheet metal", "Industrial", PBRLabPresetBareMetal, .14f, .35f, .3f, 20, 1.0f, 1, 1.0f, 1, 0, .4f},
+    {"riveted-plate", "Riveted plate", "Industrial", PBRLabPresetCoatedMetal, .18f, .5f, .25f, 24, 1.0f, 1, -1, 1, 0, .5f},
+    {"perforated-sheet", "Perforated sheet", "Industrial", PBRLabPresetCoatedMetal, .14f, .45f, .2f, 24, 1.2f, 1, -1, 1, 0, .3f},
+    {"grating", "Grating and mesh", "Industrial", PBRLabPresetBareMetal, .2f, .45f, .3f, 32, 1.3f, 1, 1.0f, 1, 0, .3f},
+    {"rubber-flooring", "Rubber flooring", "Industrial", PBRLabPresetOrganic, .14f, .85f, .15f, 24, 1.1f, 1, -1, 1, 0, .4f},
+    {"quilted-insulation", "Quilted insulation", "Industrial", PBRLabPresetFabric, .16f, .9f, .15f, 28, 1.0f, 1, -1, 1, 0, .3f},
+    {"technical-fabric", "Technical fabric", "Industrial", PBRLabPresetFabric, .16f, .8f, .2f, 16, 1.0f, 1, -1, 1, 0, .3f},
+    {"moulded-tile", "Moulded composite tile", "Industrial", PBRLabPresetCoatedMetal, .16f, .6f, .2f, 24, 1.1f, 1, -1, 1, 0, .5f},
 };
 
 std::vector<PBRLabMaterialPreset> build() {
@@ -80,6 +93,7 @@ std::vector<PBRLabMaterialPreset> build() {
         r.ao_strength = s.aoStrength;
         r.normal_strength = s.normalStrength;
         r.albedo_equalize = s.equalize;
+        r.detail_evenness = s.evenness;
         if (s.metalness >= 0) {
             r.assigned_metalness_enabled = 1;
             r.assigned_metalness = s.metalness;
