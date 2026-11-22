@@ -16,14 +16,14 @@ _material_lab() {
         --upscaler-device) COMPREPLY=($(compgen -W "cpu mps" -- "$cur")); return ;;
         --base|--top|--upscaler-root) COMPREPLY=($(compgen -d -- "$cur")); return ;;
         --watch|--info|--contact-sheet|--preview|--export|--root) COMPREPLY=($(compgen -d -- "$cur")); return ;;
-        --input|--output|--catalog|--validate|--recipe|--save-recipe|--report|--learned-normals|--guide-normals|--save-guide-normals|--diff|--guide-measured)
+        --input|--output|--catalog|--validate|--recipe|--folder-recipe|--save-recipe|--report|--learned-normals|--guide-normals|--save-guide-normals|--diff|--guide-measured)
             COMPREPLY=($(compgen -f -- "$cur")); return ;;
     esac
     COMPREPLY=($(compgen -W "--input --output --catalog --watch --validate --label --id --preset --list-presets --authored --height-map --normal-map --normal-map-dx --roughness-map --ao-map --metalness-map --height-strength \
-        --polarity --normal-strength --roughness --roughness-variation --roughness-albedo-limit --mid-relief-share --tile-metres --substrate-relief --ao-radius --ao-strength --equalize --seamless \
+        --polarity --normal-strength --roughness --roughness-variation --roughness-albedo-limit --mid-relief-share --tile-metres --substrate-relief --detail-evenness --learned-form-amplitude --baked-light-removal --ao-radius --ao-strength --equalize --seamless \
         --seamless-mode --repair-albedo --metalness --normal-dx --no-tile --bent-normal --learned --learned-normals \
         --learned-cpu-only --guide-normals --guide-weight --save-guide-normals --recipe --saved-recipe --save-recipe \
-        --also-export --jobs --report --keep-going --include-unreviewed --info --contact-sheet --preview --diff --export --format \
+        --also-export --jobs --report --keep-going --include-unreviewed --folder-recipe --no-folder-recipe --info --contact-sheet --preview --diff --export --format \
         --json --version --help --relief-mask-r8 --height-override-r16le --pre-upscale-exec --pre-upscale-arg \
         --pre-upscale-timeout --resolution --upscaler-root --upscaler-device --guide-measured --guide-measured-dx \
         --measured-depth-mm --variant --variant-strength --variant-rotate --large-tile --large-tile-seed --large-tile-patch \

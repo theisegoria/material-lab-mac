@@ -17,6 +17,15 @@ if(APPLE)
   add_executable(material-lab src/CLI.mm src/PNGWriter.cpp src/tools/Common.mm src/tools/Inspect.mm src/tools/Export.mm src/tools/ExportAPI.mm src/tools/Compose.mm src/tools/MCPServer.mm src/tools/Preview.mm)
   target_link_libraries(material-lab PRIVATE PBRMaterialLab ZLIB::ZLIB "-framework Foundation" "-framework CoreGraphics" "-framework ImageIO" "-framework Accelerate" "-framework CoreML" "-framework CoreVideo" "-framework CoreText")
   target_compile_options(material-lab PRIVATE -fobjc-arc -Wall -Wextra)
+  # `material-lab --version` names the commit (and whether the tree was modified) it was built from.
+  set(MATERIAL_LAB_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  add_custom_target(material_lab_build_info
+    COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR} -DOUTPUT=${MATERIAL_LAB_GENERATED}/BuildInfo.h
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildInfo.cmake
+    BYPRODUCTS ${MATERIAL_LAB_GENERATED}/BuildInfo.h
+    COMMENT "Recording the build's git commit")
+  add_dependencies(material-lab material_lab_build_info)
+  target_include_directories(material-lab PRIVATE ${MATERIAL_LAB_GENERATED})
 endif()
 add_executable(pbrlab_core_tests tests/CoreTests.cpp)
 target_link_libraries(pbrlab_core_tests PRIVATE PBRMaterialLab)

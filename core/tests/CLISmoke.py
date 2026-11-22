@@ -20,6 +20,8 @@ import zlib
 V15_RECIPE = ("mid_relief_share", "tile_metres", "roughness_albedo_limit", "substrate_relief")
 V15_RELIEF = ("mid_relief_share_before", "mid_relief_share_after", "roughness_albedo_correlation_before",
               "roughness_albedo_correlation_after")
+V16_RECIPE = ("learned_form_amplitude", "baked_light_removal", "detail_evenness")
+V16_RELIEF = ("learned_form_rms_slope", "baked_lighting", "baked_lighting_removed")
 
 def chunk(name: bytes, content: bytes) -> bytes:
     body = name + content
@@ -70,8 +72,8 @@ def gray_png(path: pathlib.Path, values) -> None:
     path.write_bytes(png)
 
 
-def rgb_png(path: pathlib.Path, pixel) -> None:
-    """A 16x16 8-bit RGB PNG; pixel(x, y) -> (r, g, b)."""
+def rgb_png(path: pathlib.Path, pixel, *, linear_gamma: bool = False) -> None:
+    """A 16x16 8-bit RGB PNG; pixel(x, y) -> (r, g, b). linear_gamma tags it gAMA 1.0, as Material Lab tags data maps."""
     rows = bytearray()
     for y in range(16):
         rows.append(0)
@@ -79,6 +81,8 @@ def rgb_png(path: pathlib.Path, pixel) -> None:
             rows.extend(pixel(x, y))
     png = bytearray(b"\x89PNG\r\n\x1a\n")
     png += chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 2, 0, 0, 0))
+    if linear_gamma:
+        png += chunk(b"gAMA", struct.pack(">I", 100000))
     png += chunk(b"IDAT", zlib.compress(rows))
     png += chunk(b"IEND", b"")
     path.write_bytes(png)
@@ -170,7 +174,7 @@ def main() -> None:
         assert manifest["maps"]["normal"]["pixel_format"] == "rgba8_linear_png"
         assert "orm" in manifest["maps"] and "bent_normal" in manifest["maps"]
         # 1.3.0: estimated height is range-normalized and the manifest records the depth it spans.
-        assert manifest["algorithm_version"] == "1.5.0"
+        assert manifest["algorithm_version"] == "1.6.0"
         assert manifest["recipe"]["albedo_repair"] == "off" and "albedo_repair" not in manifest
         relief = manifest["relief"]
         assert relief["height_span_tile_widths"] > 0 and relief["rms_slope"] > 0
@@ -714,6 +718,14 @@ def main() -> None:
         forge(lambda m: m["relief"].update(detail_polarity=0))
         forge(lambda m: m["relief"].update(learned_form_share=2))
         forge(lambda m: m["relief"].pop("height_wrap_seam_ratio"))
+        # 1.6.0 fields: recorded, range-checked, all-or-none in relief, and only from 1.6.0 on.
+        assert all(key in good["recipe"] for key in V16_RECIPE) and all(key in good["relief"] for key in V16_RELIEF)
+        assert good["relief"]["baked_lighting"] == -1 and good["relief"]["baked_lighting_removed"] == 0  # No guide.
+        forge(lambda m: m["recipe"].update(learned_form_amplitude=2.5))
+        forge(lambda m: m["recipe"].update(detail_evenness=-1))
+        forge(lambda m: m["relief"].pop("baked_lighting"))
+        forge(lambda m: m["relief"].update(baked_lighting_removed=1.5))
+        forge(lambda m: m.update(algorithm_version="1.5.0"))
         # 1.5.0 fields: range-checked, all-or-none in relief, and only from 1.5.0 on.
         assert all(key in good["recipe"] for key in V15_RECIPE) and all(key in good["relief"] for key in V15_RELIEF)
         forge(lambda m: m["recipe"].update(mid_relief_share=.95))
@@ -722,10 +734,10 @@ def main() -> None:
         forge(lambda m: m["relief"].pop("mid_relief_share_after"))
         forge(lambda m: m["relief"].update(roughness_albedo_correlation_after=1.5))
         forge(lambda m: m.update(algorithm_version="1.4.0"))
-        app_style = json.loads(json.dumps(good))  # Absent 1.5.0 fields mean the preset defaults.
-        for key in V15_RECIPE:
+        app_style = json.loads(json.dumps(good))  # Absent 1.5.0 and 1.6.0 fields mean the preset defaults.
+        for key in V15_RECIPE + V16_RECIPE:
             app_style["recipe"].pop(key)
-        for key in V15_RELIEF:
+        for key in V15_RELIEF + V16_RELIEF:
             app_style["relief"].pop(key)
         (forged_bundle / "manifest.json").write_text(json.dumps(app_style))
         run(cli, "--validate", str(forged_bundle))
@@ -739,9 +751,9 @@ def main() -> None:
         legacy = json.loads(json.dumps(good))
         legacy["algorithm_version"] = "1.0.0"
         legacy.pop("normal_convention")
-        for key in ("normal_strength", "normal_y_down", "ao_strength", "albedo_equalize", "seamless_blend") + V15_RECIPE:
+        for key in ("normal_strength", "normal_y_down", "ao_strength", "albedo_equalize", "seamless_blend") + V15_RECIPE + V16_RECIPE:
             legacy["recipe"].pop(key)
-        for key in V15_RELIEF:
+        for key in V15_RELIEF + V16_RELIEF:
             legacy["relief"].pop(key)
         (forged_bundle / "manifest.json").write_text(json.dumps(legacy))
         legacy_result = run(cli, "--validate", str(forged_bundle))
@@ -956,6 +968,67 @@ def main() -> None:
         run(cli, "--input", str(resolution / "small.png"), "--resolution", "4096", "--relief-mask-r8", str(resolution / "small.png"),
             "--output", str(resolution / "x"), expect_success=False)
         shutil.rmtree(resolution)
+
+        # CLI 1.5.0: --version names the core, the commit it was built from and the learned model it would use.
+        version = run(cli, "--version").stdout.splitlines()
+        assert version[0].startswith("material-lab 1.5.0 (derivation core 1.6.0; build ") and version[1].startswith("learned model: ")
+        # Data maps are read as numbers: a gAMA 1.0 normal map (how Material Lab writes normals) round-trips exactly.
+        data_maps = root / "data-maps"
+        data_maps.mkdir()
+        rgb_png(data_maps / "linear-normal.png", lambda x, y: (128 + (x % 4) * 20, 128 - (y % 4) * 20, 230), linear_gamma=True)
+        run(cli, "--input", str(image), "--output", str(data_maps / "linear"), "--normal-map", str(data_maps / "linear-normal.png"))
+        _, _, _, linear_rows = read_png(data_maps / "linear.pbrmaterial" / "normal.png")
+        assert linear_rows[0][0:3] == bytes((128, 128, 230)) and linear_rows[1][4:7] == bytes((148, 108, 230)), linear_rows[1][:8]
+        # Industrial presets (1.6.0) are listed and recorded like the rest of the library.
+        listed = json.loads(run(cli, "--list-presets", "--json").stdout)
+        industrial = {p["identifier"]: p for p in listed if p["category"] == "Industrial"}
+        assert {"painted-sheet-metal", "riveted-plate", "perforated-sheet", "rubber-flooring", "quilted-insulation",
+                "moulded-tile", "grating", "bare-sheet-metal", "technical-fabric"} <= set(industrial), sorted(industrial)
+        assert industrial["riveted-plate"]["recipe"]["detail_evenness"] > 0
+
+        # Folder recipes (CLI 1.5.0): material-lab.json beside the sources, rules by file name and sidecar class, sidecar
+        # labels and sizes, exclusions, the command line winning, and orderly errors.
+        folder = root / "folder"
+        folder.mkdir()
+        textured_png(folder / "wall-plate.png")
+        textured_png(folder / "cloth.png", phase=1.0)
+        textured_png(folder / "wall-plate-preview.png", phase=2.0)
+        (folder / "cloth.json").write_text(json.dumps({"class": "Fabric", "label": "Blue cloth", "real_size_m": 0.5,
+                                                       "prompt": "ignored by Material Lab"}))
+        (folder / "material-lab.json").write_text(json.dumps({
+            "defaults": {"preset": "painted-sheet-metal", "bent_normal": True, "jobs": 2, "tile-metres": 2},
+            "rules": [{"match": "wall-*", "roughness": 0.6}, {"class": "fabric", "preset": "technical-fabric", "metalness": 0}],
+            "exclude": ["*-preview.png"]}))
+        folder_out = root / "folder-out"
+        derived = run(cli, "--catalog", str(folder), "--output", str(folder_out), "--report", str(root / "folder-report.json"))
+        assert "derived 2 material bundles" in derived.stdout and "folder recipe" in derived.stderr, derived.stdout + derived.stderr
+        plate = json.loads((folder_out / "wall-plate.pbrmaterial" / "manifest.json").read_text())
+        cloth = json.loads((folder_out / "cloth.pbrmaterial" / "manifest.json").read_text())
+        assert plate["recipe"]["material_preset"] == "painted-sheet-metal" and abs(plate["recipe"]["roughness_base"] - 0.6) < 1e-6
+        assert plate["recipe"]["tile_metres"] == 2 and plate["recipe"]["bent_normal_enabled"] is True
+        assert cloth["recipe"]["material_preset"] == "technical-fabric" and cloth["recipe"]["tile_metres"] == 0.5
+        assert cloth["semantic_label"] == "Blue cloth" and cloth["recipe"]["assigned_metalness_enabled"] is True
+        assert not (folder_out / "wall-plate-preview.pbrmaterial").exists()
+        run(cli, "--validate", str(folder_out / "cloth.pbrmaterial"))
+        # The command line wins over the folder recipe; --no-folder-recipe ignores it (and the sidecars).
+        run(cli, "--catalog", str(folder), "--output", str(root / "folder-cli"), "--preset", "stone")
+        assert json.loads((root / "folder-cli" / "cloth.pbrmaterial" / "manifest.json").read_text())["recipe"]["preset"] == "stone"
+        run(cli, "--catalog", str(folder), "--output", str(root / "folder-plain"), "--no-folder-recipe", "--preset", "fabric")
+        plain = json.loads((root / "folder-plain" / "cloth.pbrmaterial" / "manifest.json").read_text())
+        assert plain["recipe"]["tile_metres"] == 0 and (root / "folder-plain" / "wall-plate-preview.pbrmaterial").exists()
+        # A single --input beside a folder recipe and sidecar gets both.
+        run(cli, "--input", str(folder / "cloth.png"), "--output", str(root / "single-cloth"))
+        single_cloth = json.loads((root / "single-cloth.pbrmaterial" / "manifest.json").read_text())
+        assert single_cloth["recipe"]["material_preset"] == "technical-fabric" and single_cloth["semantic_label"] == "Blue cloth"
+        # Orderly errors name the recipe file.
+        (folder / "material-lab.json").write_text(json.dumps({"defaults": {"output": "elsewhere"}}))
+        failed = run(cli, "--catalog", str(folder), "--output", str(root / "folder-bad"), expect_success=False)
+        assert "material-lab.json" in failed.stderr and "output" in failed.stderr, failed.stderr
+        (folder / "material-lab.json").write_text(json.dumps({"defaults": {"presett": "stone"}}))
+        failed = run(cli, "--catalog", str(folder), "--output", str(root / "folder-bad"), expect_success=False)
+        assert "unknown option: --presett" in failed.stderr, failed.stderr
+        (folder / "material-lab.json").write_text(json.dumps({"rules": [{"preset": "stone"}]}))
+        run(cli, "--catalog", str(folder), "--output", str(root / "folder-bad"), expect_success=False)
     print("Material Lab CLI smoke tests passed")
 
 

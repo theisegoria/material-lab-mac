@@ -12,6 +12,7 @@
 #include "tools/Tools.hpp"
 #include "tools/MCPServer.hpp"
 #include "PBRLabExport.h"
+#include "BuildInfo.h"
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -37,6 +38,7 @@
 #include <string>
 #include <vector>
 #include <fcntl.h>
+#include <fnmatch.h>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -264,6 +266,10 @@ struct Options {
     bool variantRotate = false;
     uint32_t largeTile = 0, largeTileSeed = 1;
     float largeTilePatch = 0.5f;
+    // Folder recipes (CLI 1.5.0): material-lab.json beside the sources, or --folder-recipe FILE; --no-folder-recipe ignores it.
+    fs::path folderRecipe;
+    bool noFolderRecipe = false;
+    std::vector<std::string> commandLine; // argv as given (argv[0] first), for per-item folder-recipe parsing.
     bool composes() const { return variantSeed.has_value() || largeTile != 0; }
     bool usesTool() const { return !infoBundle.empty() || !contactSheetBundle.empty() || !exportBundle.empty() || !diffBundles.empty() || !previewBundle.empty(); }
 };
@@ -284,7 +290,7 @@ float number(const std::string& s) {
     if (parsed != s.size() || !std::isfinite(n)) throw std::runtime_error("invalid number: " + s);
     return n;
 }
-constexpr const char* kCLIVersion = "1.4.0";
+constexpr const char* kCLIVersion = "1.5.0";
 
 // --learned: the model shipped beside the binary (<prefix>/share/material-lab), the one the Mac app installs,
 // or MATERIAL_LAB_MODEL. Returns an empty path when none is found.
@@ -415,6 +421,9 @@ PBRLabRecipe recipeFromObject(NSDictionary* r) {
     num("tile_metres", "tileMetres", recipe.tile_metres);
     num("roughness_albedo_limit", "roughnessAlbedoLimit", recipe.roughness_albedo_limit);
     num("substrate_relief", "substrateRelief", recipe.substrate_relief);
+    num("learned_form_amplitude", "learnedFormAmplitude", recipe.learned_form_amplitude);
+    num("baked_light_removal", "bakedLightRemoval", recipe.baked_light_removal);
+    num("detail_evenness", "detailEvenness", recipe.detail_evenness);
     if (id polarity = field("height_polarity", "heightPolarity")) {
         if (!unitPolarity(polarity)) throw std::runtime_error("recipe field height_polarity must be 1 or -1");
         recipe.height_polarity = [polarity intValue];
@@ -482,6 +491,7 @@ PBRLabRecipe loadSavedRecipe(const std::string& name, std::string* materialPrese
 
 Options parse(int argc, const char** argv) {
     Options o;
+    o.commandLine.assign(argv, argv + argc);
     std::optional<PBRLabRecipe> preset;
     std::vector<std::function<void(PBRLabRecipe&)>> overrides;
     for (int i = 1; i < argc; ++i) {
@@ -524,6 +534,9 @@ Options parse(int argc, const char** argv) {
         else if (flag == "--tile-metres") recipeNumber(&PBRLabRecipe::tile_metres);
         else if (flag == "--roughness-albedo-limit") recipeNumber(&PBRLabRecipe::roughness_albedo_limit);
         else if (flag == "--substrate-relief") recipeNumber(&PBRLabRecipe::substrate_relief);
+        else if (flag == "--learned-form-amplitude") recipeNumber(&PBRLabRecipe::learned_form_amplitude);
+        else if (flag == "--baked-light-removal") recipeNumber(&PBRLabRecipe::baked_light_removal);
+        else if (flag == "--detail-evenness") recipeNumber(&PBRLabRecipe::detail_evenness);
         else if (flag == "--seamless-mode") {
             std::string mode = value();
             if (mode != "cut" && mode != "blend") throw std::runtime_error("--seamless-mode must be cut or blend");
@@ -550,7 +563,11 @@ Options parse(int argc, const char** argv) {
                                          "or at $MATERIAL_LAB_MODEL; pass --learned-normals MODEL instead");
         }
         else if (flag == "--version") {
-            std::cout << "material-lab " << kCLIVersion << " (derivation core " << PBRLabVersion() << ")\n";
+            // Which CLI, which derivation core, which commit, and which learned model --learned would use.
+            std::cout << "material-lab " << kCLIVersion << " (derivation core " << PBRLabVersion() << "; build "
+                      << MATERIAL_LAB_BUILD << ")\n";
+            const fs::path model = o.learnedModel.empty() ? findLearnedModel(argv[0]) : o.learnedModel;
+            std::cout << "learned model: " << (model.empty() ? std::string("none found (see --learned)") : model.string()) << '\n';
             std::exit(0);
         }
         else if (flag == "--guide-normals") o.guideNormals = value();
@@ -631,6 +648,8 @@ Options parse(int argc, const char** argv) {
             o.largeTilePatch = number(value());
             if (!(o.largeTilePatch >= .125f && o.largeTilePatch <= 1)) throw std::runtime_error("--large-tile-patch must be 0.125..1");
         }
+        else if (flag == "--folder-recipe") o.folderRecipe = value();
+        else if (flag == "--no-folder-recipe") o.noFolderRecipe = true;
         else if (flag == "--help") { std::cout << kUsage; std::exit(0); }
         else throw std::runtime_error("unknown option: " + flag);
     }
@@ -1502,7 +1521,10 @@ void deriveOne(const fs::path& inputPath, const fs::path& outputPath, const std:
                                 @"mid_relief_share_before": @(info.mid_relief_share_before),
                                 @"mid_relief_share_after": @(info.mid_relief_share_after),
                                 @"roughness_albedo_correlation_before": @(info.roughness_albedo_correlation_before),
-                                @"roughness_albedo_correlation_after": @(info.roughness_albedo_correlation_after)};
+                                @"roughness_albedo_correlation_after": @(info.roughness_albedo_correlation_after),
+                                @"learned_form_rms_slope": @(info.learned_form_rms_slope),
+                                @"baked_lighting": @(info.baked_lighting),
+                                @"baked_lighting_removed": @(info.baked_lighting_removed)};
         if (review) {
             manifest[@"source_review_status"] = review->reviewed ? @"reviewed" : @"unreviewed";
             manifest[@"included_by_opt_in"] = @(review->includedByOptIn);
@@ -1524,7 +1546,7 @@ void deriveOne(const fs::path& inputPath, const fs::path& outputPath, const std:
 
 // ---------------------------------------------------------------------------------------------
 // Bundle validation.
-// version: 0 = 1.0.0, 1 = 1.1.0, 2 = 1.2.0, 3 = 1.3.0, 4 = 1.4.0, 5 = 1.5.0. Fields introduced by a version are required from it on.
+// version: 0 = 1.0.0, 1 = 1.1.0, 2 = 1.2.0, 3 = 1.3.0, 4 = 1.4.0, 5 = 1.5.0, 6 = 1.6.0. Fields introduced by a version are required from it on.
 int algorithmLevel(NSString* algorithm) {
     if ([algorithm isEqualToString:@"1.0.0"]) return 0;
     if ([algorithm isEqualToString:@"1.1.0"]) return 1;
@@ -1532,6 +1554,7 @@ int algorithmLevel(NSString* algorithm) {
     if ([algorithm isEqualToString:@"1.3.0"]) return 3;
     if ([algorithm isEqualToString:@"1.4.0"]) return 4;
     if ([algorithm isEqualToString:@"1.5.0"]) return 5;
+    if ([algorithm isEqualToString:@"1.6.0"]) return 6;
     return -1;
 }
 bool validateRecipe(NSDictionary* recipe, bool snakeCase, int level, std::string& why) {
@@ -1566,6 +1589,9 @@ bool validateRecipe(NSDictionary* recipe, bool snakeCase, int level, std::string
         {"tile_metres", "tileMetres", 0, 64, 5},
         {"roughness_albedo_limit", "roughnessAlbedoLimit", 0, 1, 5},
         {"substrate_relief", "substrateRelief", 0, 1, 5},
+        {"learned_form_amplitude", "learnedFormAmplitude", 0, 2, 6},
+        {"baked_light_removal", "bakedLightRemoval", 0, 1, 6},
+        {"detail_evenness", "detailEvenness", 0, 1, 6},
     };
     for (const auto& range : v15) {
         id value = recipe[key(range.snake, range.camel)];
@@ -1779,6 +1805,14 @@ void validate(const fs::path& bundle, bool quiet = false) {
                         !finiteNumber(relief[@"roughness_albedo_correlation_before"], -1 - 1e-6, 1 + 1e-6) ||
                         !finiteNumber(relief[@"roughness_albedo_correlation_after"], -1 - 1e-6, 1 + 1e-6)))
             throw std::runtime_error("manifest relief 1.5.0 fields (mid-relief share, roughness/albedo correlation) are incomplete or invalid");
+        // 1.6.0 (optional, all together): the learned form's own slope and the baked lighting found and removed.
+        NSArray* v16Relief = @[@"learned_form_rms_slope", @"baked_lighting", @"baked_lighting_removed"];
+        NSUInteger present16 = 0;
+        for (NSString* name in v16Relief) present16 += relief[name] != nil;
+        if (present16 && (level < 6 || present16 != v16Relief.count || !finiteNumber(relief[@"learned_form_rms_slope"], 0, 1e4) ||
+                          !finiteNumber(relief[@"baked_lighting"], -1 - 1e-6, 1 + 1e-6) ||
+                          !finiteNumber(relief[@"baked_lighting_removed"], 0, 1 + 1e-6)))
+            throw std::runtime_error("manifest relief 1.6.0 fields (learned form slope, baked lighting) are incomplete or invalid");
     }
     id reviewStatus = manifest[@"source_review_status"];
     if (reviewStatus && ![asString(reviewStatus) isEqualToString:@"reviewed"] && ![asString(reviewStatus) isEqualToString:@"unreviewed"] &&
@@ -2076,7 +2110,10 @@ fs::path resolveCatalogPath(const fs::path& catalogDir, NSString* relative) {
         throw std::runtime_error("catalog path escapes the catalog directory: " + rel.string());
     return canonical;
 }
-struct BatchItem { fs::path source, output; std::string id, label; ReviewInfo review; };
+struct BatchItem {
+    fs::path source, output; std::string id, label; ReviewInfo review;
+    std::shared_ptr<const Options> options; // Per-item options from a folder recipe; null = the run's options.
+};
 struct ItemResult { bool attempted = false, ok = false; double seconds = 0; std::string error; std::vector<std::string> exports; };
 
 // Follow-on exports beside the bundle: <stem>.glb / <stem>.usdz, or a <stem>-<format> folder.
@@ -2182,7 +2219,240 @@ void writeReport(const fs::path& path, const std::vector<BatchItem>& items, cons
             std::vector<uint8_t>(static_cast<const uint8_t*>(data.bytes), static_cast<const uint8_t*>(data.bytes) + data.length), error))
         throw std::runtime_error("cannot write report: " + error);
 }
+// ---------------------------------------------------------------------------------------------
+// Folder recipes (CLI 1.5.0). A material-lab.json in the source folder (or --folder-recipe FILE) sets the flags for
+// every image in it, so a folder derives with one command and no flags:
+//   {"defaults": {"preset": "painted-sheet-metal", "learned": true, "bent-normal": true},
+//    "rules": [{"match": "*riveted*", "preset": "riveted-plate"}, {"class": "fabric", "preset": "quilted-insulation"}],
+//    "exclude": ["*-preview.png"]}
+// Keys are command-line flags without their dashes ("_" may stand for "-"): a string or number is the flag's value,
+// true adds the flag, false or null leaves it out, a list is joined with commas. Each image may have a sidecar
+// STEM.json naming its "class" (matched by rules), "label", "id", "real_size_m" (the tile width in metres), "preset",
+// "metalness" and further flags in a "material_lab" object; other sidecar keys are ignored. Flags apply in this order,
+// later ones winning: defaults, every matching rule in order, the sidecar, then the command line.
+constexpr const char* kFolderRecipeName = "material-lab.json";
+const std::set<std::string> kFolderBatchKeys = {"jobs", "keep-going", "report", "include-unreviewed"};
+const std::set<std::string> kFolderForbiddenKeys = {"input", "output", "catalog", "watch", "validate", "folder-recipe",
+    "no-folder-recipe", "info", "contact-sheet", "preview", "diff", "export", "format", "json", "list-presets",
+    "list-formats", "help", "version", "save-recipe", "save-guide-normals", "id", "label"};
+// Flags whose relative paths are read relative to the recipe (or sidecar) folder.
+const std::set<std::string> kFolderPathKeys = {"recipe", "learned-normals", "pre-upscale-exec", "upscaler-root", "height-map",
+    "normal-map", "roughness-map", "ao-map", "metalness-map", "guide-normals", "guide-measured", "relief-mask-r8",
+    "height-override-r16le"};
+const std::set<std::string> kImageExtensions = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".heic", ".webp"};
+
+struct FolderRule { std::string match, materialClass; std::vector<std::string> flags; };
+struct FolderRecipe {
+    fs::path file;
+    std::vector<std::string> defaults, batch;
+    std::vector<FolderRule> rules;
+    std::vector<std::string> exclude;
+};
+struct Sidecar { std::string materialClass, label, id; std::vector<std::string> flags; };
+
+std::string flagKey(NSString* key) {
+    std::string k = str(key.lowercaseString);
+    std::replace(k.begin(), k.end(), '_', '-');
+    while (!k.empty() && k.front() == '-') k.erase(k.begin());
+    return k;
+}
+// Appends the flags one JSON object sets. Batch keys go to `batch` (or are refused where they cannot apply).
+void appendFlags(NSDictionary* object, const fs::path& base, std::vector<std::string>& item, std::vector<std::string>* batch,
+                 const std::set<std::string>& skip, const std::string& where) {
+    for (NSString* rawKey in [object.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+        if (![rawKey isKindOfClass:[NSString class]]) continue;
+        const std::string key = flagKey(rawKey);
+        if (skip.count(key)) continue;
+        if (kFolderForbiddenKeys.count(key)) throw std::runtime_error(where + ": \"" + key + "\" cannot be set in a folder recipe");
+        if (kFolderBatchKeys.count(key) && !batch)
+            throw std::runtime_error(where + ": \"" + key + "\" applies to the whole batch; set it in \"defaults\"");
+        auto& target = kFolderBatchKeys.count(key) ? *batch : item;
+        id value = object[rawKey];
+        const std::string flag = "--" + key;
+        if (isBoolean(value)) { if ([value boolValue]) target.push_back(flag); continue; }
+        if (!value || value == [NSNull null]) continue;
+        std::string text;
+        if (NSString* string = asString(value)) text = str(string);
+        else if (NSNumber* n = asNumber(value)) text = str(n.stringValue);
+        else if (NSArray* list = asArray(value)) {
+            for (id element in list) {
+                NSString* part = asString(element);
+                if (!part) throw std::runtime_error(where + ": \"" + key + "\" lists must hold strings");
+                text += (text.empty() ? "" : ",") + str(part);
+            }
+        } else throw std::runtime_error(where + ": \"" + key + "\" must be a string, number, true/false or a list");
+        if (kFolderPathKeys.count(key) && !text.empty() && fs::path(text).is_relative()) text = (base / text).string();
+        target.push_back(flag);
+        target.push_back(text);
+    }
+}
+NSDictionary* jsonObjectAt(const fs::path& file, const std::string& what) {
+    NSData* data = boundedDataAt(file, 4 * 1024 * 1024);
+    if (!data) throw std::runtime_error("cannot read " + what + ": " + file.string());
+    NSError* error = nil;
+    NSDictionary* object = asDictionary([NSJSONSerialization JSONObjectWithData:data options:0 error:&error]);
+    if (!object) throw std::runtime_error(what + " must hold a JSON object: " + file.string() +
+                                          (error ? " (" + str(error.localizedDescription) + ")" : ""));
+    return object;
+}
+FolderRecipe loadFolderRecipe(const fs::path& file) {
+    FolderRecipe recipe;
+    recipe.file = fs::absolute(file);
+    const fs::path base = recipe.file.parent_path();
+    const std::string where = recipe.file.filename().string();
+    NSDictionary* root = jsonObjectAt(recipe.file, "folder recipe");
+    for (NSString* key in root) {
+        if (![@[@"defaults", @"rules", @"exclude", @"description", @"comment"] containsObject:key])
+            throw std::runtime_error(where + ": unknown key \"" + str(key) + "\" (use defaults, rules, exclude)");
+    }
+    if (root[@"defaults"]) {
+        NSDictionary* defaults = asDictionary(root[@"defaults"]);
+        if (!defaults) throw std::runtime_error(where + ": \"defaults\" must be an object");
+        appendFlags(defaults, base, recipe.defaults, &recipe.batch, {}, where + " defaults");
+    }
+    if (root[@"rules"]) {
+        NSArray* rules = asArray(root[@"rules"]);
+        if (!rules) throw std::runtime_error(where + ": \"rules\" must be a list");
+        for (id value in rules) {
+            NSDictionary* object = asDictionary(value);
+            if (!object) throw std::runtime_error(where + ": every rule must be an object");
+            FolderRule rule;
+            if (id match = object[@"match"]) {
+                if (!asString(match)) throw std::runtime_error(where + ": a rule's \"match\" must be a file-name pattern");
+                rule.match = str(match);
+            }
+            if (id cls = object[@"class"]) {
+                if (!asString(cls)) throw std::runtime_error(where + ": a rule's \"class\" must be a string");
+                rule.materialClass = str([cls lowercaseString]);
+            }
+            if (rule.match.empty() && rule.materialClass.empty())
+                throw std::runtime_error(where + ": every rule needs \"match\" (a file-name pattern) or \"class\"");
+            appendFlags(object, base, rule.flags, nullptr, {"match", "class"}, where + " rule");
+            recipe.rules.push_back(std::move(rule));
+        }
+    }
+    if (root[@"exclude"]) {
+        NSArray* exclude = asArray(root[@"exclude"]);
+        if (!exclude) throw std::runtime_error(where + ": \"exclude\" must be a list of file-name patterns");
+        for (id value in exclude) {
+            if (!asString(value)) throw std::runtime_error(where + ": \"exclude\" must be a list of file-name patterns");
+            recipe.exclude.push_back(str(value));
+        }
+    }
+    return recipe;
+}
+// The folder recipe that applies to sources in `folder`: --folder-recipe, else material-lab.json there, else an empty
+// recipe (sidecars still apply). None with --no-folder-recipe.
+std::optional<FolderRecipe> folderRecipeFor(const Options& options, const fs::path& folder) {
+    if (options.noFolderRecipe) return std::nullopt;
+    if (!options.folderRecipe.empty()) return loadFolderRecipe(options.folderRecipe);
+    std::error_code ec;
+    const fs::path file = folder / kFolderRecipeName;
+    if (fs::is_regular_file(file, ec)) return loadFolderRecipe(file);
+    return FolderRecipe{};
+}
+fs::path sidecarPath(const fs::path& source) { fs::path file = source; file.replace_extension(".json"); return file; }
+// Whether a source's options differ from the command line's: a recipe file, or a sidecar beside it.
+bool folderRecipeApplies(const std::optional<FolderRecipe>& recipe, const fs::path& source) {
+    std::error_code ec;
+    return recipe && (!recipe->file.empty() || fs::is_regular_file(sidecarPath(source), ec));
+}
+void announce(const std::optional<FolderRecipe>& recipe) {
+    if (recipe && !recipe->file.empty()) std::cerr << "material-lab: folder recipe " << recipe->file.string() << '\n';
+}
+bool globMatch(const std::string& pattern, const std::string& name) {
+    return fnmatch(pattern.c_str(), name.c_str(), FNM_CASEFOLD) == 0;
+}
+Sidecar readSidecar(const fs::path& source) {
+    Sidecar sidecar;
+    const fs::path file = sidecarPath(source);
+    std::error_code ec;
+    if (!fs::is_regular_file(file, ec)) return sidecar;
+    NSDictionary* object = nil;
+    try {
+        object = jsonObjectAt(file, "sidecar");
+    } catch (const std::exception& e) {
+        warn(std::string(e.what()) + "; ignoring it");
+        return sidecar;
+    }
+    const std::string where = file.filename().string();
+    auto text = [&](NSArray<NSString*>* keys) -> std::string {
+        for (NSString* key in keys) if (NSString* v = asString(object[key])) return str(v);
+        return {};
+    };
+    sidecar.materialClass = text(@[@"class", @"material_class"]);
+    std::transform(sidecar.materialClass.begin(), sidecar.materialClass.end(), sidecar.materialClass.begin(), ::tolower);
+    sidecar.label = text(@[@"label"]);
+    sidecar.id = text(@[@"id"]);
+    for (NSString* key in @[@"real_size_m", @"tile_metres", @"tile-metres"])
+        if (NSNumber* metres = asNumber(object[key])) { sidecar.flags.push_back("--tile-metres"); sidecar.flags.push_back(str(metres.stringValue)); break; }
+    if (NSString* preset = asString(object[@"preset"])) { sidecar.flags.push_back("--preset"); sidecar.flags.push_back(str(preset)); }
+    if (NSNumber* metal = asNumber(object[@"metalness"])) { sidecar.flags.push_back("--metalness"); sidecar.flags.push_back(str(metal.stringValue)); }
+    if (id flags = object[@"material_lab"]) {
+        NSDictionary* nested = asDictionary(flags);
+        if (!nested) throw std::runtime_error(where + ": \"material_lab\" must be an object of flags");
+        appendFlags(nested, file.parent_path(), sidecar.flags, nullptr, {}, where);
+    }
+    return sidecar;
+}
+// The command line without the flags a folder batch sets per item (source, destination, batch-level flags).
+std::vector<std::string> perItemArguments(const std::vector<std::string>& commandLine) {
+    static const std::set<std::string> withValue = {"--catalog", "--output", "--watch", "--input", "--folder-recipe", "--jobs",
+                                                     "--report", "--id", "--label"};
+    static const std::set<std::string> bare = {"--keep-going", "--include-unreviewed", "--no-folder-recipe"};
+    std::vector<std::string> kept;
+    for (size_t i = 1; i < commandLine.size(); ++i) {
+        const std::string& flag = commandLine[i];
+        if (withValue.count(flag)) { ++i; continue; }
+        if (bare.count(flag)) continue;
+        kept.push_back(flag);
+    }
+    return kept;
+}
+Options parseArguments(const char* argv0, const std::vector<std::string>& arguments, const std::string& where) {
+    std::vector<const char*> argv{argv0};
+    for (const auto& a : arguments) argv.push_back(a.c_str());
+    try {
+        return parse(static_cast<int>(argv.size()), argv.data());
+    } catch (const std::exception& e) {
+        throw std::runtime_error(where + ": " + e.what());
+    }
+}
+// One source's options under a folder recipe: defaults, matching rules, sidecar, then the command line (`tail`).
+std::shared_ptr<const Options> folderItemOptions(const FolderRecipe& recipe, const char* argv0, const fs::path& source,
+                                                 const fs::path& output, const std::vector<std::string>& tail,
+                                                 std::string& id, std::string& label) {
+    const Sidecar sidecar = readSidecar(source);
+    std::vector<std::string> arguments{"--input", source.string(), "--output", output.string()};
+    arguments.insert(arguments.end(), recipe.defaults.begin(), recipe.defaults.end());
+    const std::string name = source.filename().string();
+    for (const auto& rule : recipe.rules) {
+        if (!rule.match.empty() && !globMatch(rule.match, name)) continue;
+        if (!rule.materialClass.empty() && rule.materialClass != sidecar.materialClass) continue;
+        arguments.insert(arguments.end(), rule.flags.begin(), rule.flags.end());
+    }
+    arguments.insert(arguments.end(), sidecar.flags.begin(), sidecar.flags.end());
+    arguments.insert(arguments.end(), tail.begin(), tail.end());
+    if (!sidecar.id.empty()) id = sanitized(sidecar.id);
+    if (!sidecar.label.empty()) label = sidecar.label;
+    const std::string where = recipe.file.empty() ? sidecarPath(source).filename().string() : recipe.file.filename().string();
+    return std::make_shared<const Options>(parseArguments(argv0, arguments, where + " (" + name + ")"));
+}
+bool isSourceImage(const fs::directory_entry& entry, const FolderRecipe* recipe) {
+    std::error_code ec;
+    const fs::path path = entry.path();
+    std::string ext = path.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+    const std::string name = path.filename().string();
+    if (!entry.is_regular_file(ec) || !kImageExtensions.count(ext) || name.starts_with(".")) return false;
+    if (recipe) for (const auto& pattern : recipe->exclude) if (globMatch(pattern, name)) return false;
+    return true;
+}
+
+int runPlan(const std::vector<BatchItem>& plan, const Options& options, size_t skipped);
+int folderBatch(const Options& options);
 int batch(const Options& options) {
+    if (fs::is_directory(options.catalog)) return folderBatch(options);
     NSData* data = boundedDataAt(options.catalog, 64ull * 1024 * 1024);
     if (!data) throw std::runtime_error("cannot read catalog");
     NSError* error = nil;
@@ -2217,6 +2487,49 @@ int batch(const Options& options) {
         plan.push_back(item);
     }
     if (plan.empty()) throw std::runtime_error("no reviewed materials in catalog; use --include-unreviewed to opt in to candidates");
+    return runPlan(plan, options, skipped);
+}
+// A folder of images (--catalog DIR): every image in it, with the folder recipe when there is one.
+int folderBatch(const Options& options) {
+    const fs::path folder = fs::canonical(fs::absolute(options.catalog));
+    const auto recipe = folderRecipeFor(options, folder);
+    const char* argv0 = options.commandLine.empty() ? "material-lab" : options.commandLine[0].c_str();
+    std::vector<std::string> given(options.commandLine.begin() + (options.commandLine.empty() ? 0 : 1), options.commandLine.end());
+    // Batch-level flags (jobs, report, keep-going) from the recipe, the command line winning.
+    Options run = options;
+    if (recipe && !recipe->batch.empty()) {
+        std::vector<std::string> arguments(recipe->batch);
+        arguments.insert(arguments.end(), given.begin(), given.end());
+        run = parseArguments(argv0, arguments, recipe->file.filename().string());
+    }
+    announce(recipe);
+    const std::vector<std::string> tail = perItemArguments(options.commandLine);
+    std::vector<fs::directory_entry> entries;
+    for (const auto& entry : fs::directory_iterator(folder)) if (isSourceImage(entry, recipe ? &*recipe : nullptr)) entries.push_back(entry);
+    std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) { return a.path().filename() < b.path().filename(); });
+    std::vector<BatchItem> plan;
+    std::set<std::string> ids;
+    for (const auto& entry : entries) {
+        BatchItem item;
+        item.source = entry.path();
+        item.id = sanitized(item.source.stem().string());
+        item.label = item.id;
+        item.review = {true, false};
+        if (folderRecipeApplies(recipe, item.source)) {
+            // The output name depends on a sidecar id, so derive it after reading the item's options.
+            std::string id = item.id, label = item.label;
+            item.options = folderItemOptions(*recipe, argv0, item.source, run.output / (item.id + ".pbrmaterial"), tail, id, label);
+            item.id = id;
+            item.label = label;
+        }
+        item.output = run.output / (item.id + ".pbrmaterial");
+        if (!ids.insert(item.id).second) throw std::runtime_error("duplicate material ID in " + folder.string() + ": " + item.id);
+        plan.push_back(std::move(item));
+    }
+    if (plan.empty()) throw std::runtime_error("no images (png, jpg, tif, heic, webp) in " + folder.string());
+    return runPlan(plan, run, 0);
+}
+int runPlan(const std::vector<BatchItem>& plan, const Options& options, size_t skipped) {
     fs::create_directories(options.output);
     // Items run on `jobs` workers (derivation itself is multi-threaded, so a few jobs mostly overlap I/O,
     // decoding and PNG encoding). Learned inference is serialized; the first failure stops new work unless
@@ -2228,7 +2541,7 @@ int batch(const Options& options) {
     auto worker = [&] {
         for (size_t i; !stop && !gInterrupted && (i = next.fetch_add(1)) < plan.size();) {
             const auto& item = plan[i];
-            results[i] = processItem(item.source, item.output, item.id, item.label, options, &item.review);
+            results[i] = processItem(item.source, item.output, item.id, item.label, item.options ? *item.options : options, &item.review);
             if (!results[i].ok) {
                 std::lock_guard<std::mutex> lock(outputMutex);
                 std::cerr << "material-lab: " << item.id << ": " << results[i].error << '\n';
@@ -2262,7 +2575,11 @@ int batch(const Options& options) {
 int watchFolder(const Options& options) {
     if (!fs::is_directory(options.watch)) throw std::runtime_error("--watch needs a folder: " + options.watch.string());
     fs::create_directories(options.output);
-    static const std::set<std::string> extensions = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".heic", ".webp"};
+    // The folder recipe is read once; sidecars are read as each image arrives.
+    const auto recipe = folderRecipeFor(options, fs::absolute(options.watch));
+    announce(recipe);
+    const char* argv0 = options.commandLine.empty() ? "material-lab" : options.commandLine[0].c_str();
+    const std::vector<std::string> tail = perItemArguments(options.commandLine);
     std::map<fs::path, uintmax_t> sizes;
     std::set<fs::path> done;
     std::vector<BatchItem> items;
@@ -2273,10 +2590,7 @@ int watchFolder(const Options& options) {
         for (const auto& entry : fs::directory_iterator(options.watch, ec)) {
             if (gInterrupted) break;
             const fs::path path = entry.path();
-            std::string ext = path.extension().string();
-            std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-            if (!entry.is_regular_file(ec) || !extensions.count(ext) || done.count(path) ||
-                path.filename().string().starts_with(".")) continue;
+            if (!isSourceImage(entry, recipe ? &*recipe : nullptr) || done.count(path)) continue;
             const std::string id = sanitized(path.stem().string());
             const fs::path output = options.output / (id + ".pbrmaterial");
             if (fs::exists(fs::symlink_status(output, ec))) { done.insert(path); continue; }
@@ -2284,9 +2598,20 @@ int watchFolder(const Options& options) {
             auto seen = sizes.find(path);
             if (seen == sizes.end() || seen->second != size || size == 0) { sizes[path] = size; continue; }
             done.insert(path);
-            BatchItem item{path, output, id, id, {}};
+            BatchItem item{path, output, id, id, {}, nullptr};
+            std::string label = id;
+            try {
+                if (folderRecipeApplies(recipe, path)) {
+                    std::string itemId = id;
+                    item.options = folderItemOptions(*recipe, argv0, path, output, tail, itemId, label);
+                    item.label = label;
+                }
+            } catch (const std::exception& e) {
+                std::cerr << "material-lab: " << id << ": " << e.what() << '\n';
+                continue;
+            }
             items.push_back(item);
-            results.push_back(processItem(path, output, id, id, options, nullptr));
+            results.push_back(processItem(path, output, id, label, item.options ? *item.options : options, nullptr));
             if (!results.back().ok) std::cerr << "material-lab: " << id << ": " << results.back().error << '\n';
             if (!options.report.empty()) writeReport(options.report, items, results);
         }
@@ -2445,12 +2770,24 @@ int run(int argc, const char** argv) {
     }
     if (!options.catalog.empty()) return batch(options);
     if (!options.watch.empty()) return watchFolder(options);
-    std::string id = options.id.empty() ? sanitized(options.input.stem().string()) : sanitized(options.id);
-    std::string label = options.label.empty() ? id : options.label;
+    // A folder recipe or sidecar beside a single image applies to it too; the command line still wins.
+    Options single = options;
+    std::string sidecarId, sidecarLabel;
+    if (!options.composes() && !fs::is_directory(options.input)) {
+        const auto recipe = folderRecipeFor(options, fs::absolute(options.input).parent_path());
+        if (folderRecipeApplies(recipe, options.input)) {
+            announce(recipe);
+            const std::vector<std::string> given(options.commandLine.begin() + 1, options.commandLine.end());
+            single = *folderItemOptions(*recipe, options.commandLine[0].c_str(), options.input, options.output, given,
+                                        sidecarId, sidecarLabel);
+        }
+    }
+    std::string id = !options.id.empty() ? sanitized(options.id) : !sidecarId.empty() ? sidecarId : sanitized(options.input.stem().string());
+    std::string label = !options.label.empty() ? options.label : !sidecarLabel.empty() ? sidecarLabel : id;
     fs::path destination = options.output;
     if (destination.extension() != ".pbrmaterial") destination += ".pbrmaterial";
-    const ItemResult result = processItem(options.input, destination, id, label, options, nullptr);
-    if (!options.report.empty()) writeReport(options.report, {BatchItem{options.input, destination, id, label, {}}}, {result});
+    const ItemResult result = processItem(options.input, destination, id, label, single, nullptr);
+    if (!options.report.empty()) writeReport(options.report, {BatchItem{options.input, destination, id, label, {}, nullptr}}, {result});
     if (!result.ok) throw std::runtime_error(result.error);
     for (const auto& exported : result.exports) std::cout << exported << '\n';
     return 0;
