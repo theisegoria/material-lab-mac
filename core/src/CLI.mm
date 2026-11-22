@@ -1143,6 +1143,16 @@ GuideNormals runLearnedNormals(const Image& image, const Options& options) {
 }
 enum class DataMap { normalRGBA8, gray8, height16 };
 std::vector<uint8_t> loadDataMap(const fs::path& path, uint32_t size, DataMap kind, const char* flag);
+// Data maps (normals, height, roughness, AO, metalness) are numbers, not colours. Drawing a PNG into a device context
+// converts from its colour space, and the linear gAMA 1.0 tag Material Lab writes on such maps turned a flat normal's
+// 128 into 188 (CLI 1.5.0 fix). Re-tagging the decoded image with the context's own space (CGImageCreateCopyWithColorSpace)
+// makes the draw a plain copy; NULL (a component-count mismatch, e.g. a grey file for an RGB map) keeps the old path.
+CGImageRef dataImage(CGImageRef image, CGColorSpaceRef space) {
+    CGImageRef copy = CGImageCreateCopyWithColorSpace(image, space);
+    if (!copy) return image;
+    CGImageRelease(image);
+    return copy;
+}
 GuideNormals loadGuideNormalsPNG(const fs::path& path, uint32_t size, bool resample = false) {
     if (resample) {
         // --resolution: precomputed guides are usually at the source size; resample them to the derivation size.
@@ -1167,6 +1177,7 @@ GuideNormals loadGuideNormalsPNG(const fs::path& path, uint32_t size, bool resam
     guide.rgba.resize(static_cast<size_t>(size) * size * 4);
     // Normals are data: draw without colour management into a device RGB context.
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    image = dataImage(image, space);
     CGContextRef context = CGBitmapContextCreate(guide.rgba.data(), size, size, 8, static_cast<size_t>(size) * 4, space,
         static_cast<CGBitmapInfo>(static_cast<uint32_t>(kCGImageAlphaNoneSkipLast) | static_cast<uint32_t>(kCGBitmapByteOrder32Big)));
     CGColorSpaceRelease(space);
@@ -1195,6 +1206,7 @@ std::vector<uint8_t> loadDataMap(const fs::path& path, uint32_t size, DataMap ki
     const size_t channels = rgba ? 4 : 1, bytes = sixteen ? 2 : 1;
     std::vector<uint8_t> out(static_cast<size_t>(size) * size * channels * bytes);
     CGColorSpaceRef space = rgba ? CGColorSpaceCreateDeviceRGB() : CGColorSpaceCreateDeviceGray();
+    image = dataImage(image, space);
     const uint32_t info = rgba ? static_cast<uint32_t>(kCGImageAlphaNoneSkipLast) | static_cast<uint32_t>(kCGBitmapByteOrder32Big)
                                : static_cast<uint32_t>(kCGImageAlphaNone) | (sixteen ? static_cast<uint32_t>(kCGBitmapByteOrder16Little) : 0u);
     CGContextRef context = CGBitmapContextCreate(out.data(), size, size, sixteen ? 16 : 8, size * channels * bytes, space,
