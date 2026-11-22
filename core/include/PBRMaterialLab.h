@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-// Version 1.4 ABI. All buffers in a PBRLabResult remain owned by the result.
+// Version 1.6 ABI. All buffers in a PBRLabResult remain owned by the result.
 // Derivation uses internal worker threads; the progress callback runs only on the calling thread.
 typedef enum PBRLabPreset {
     PBRLabPresetFlat = 0,
@@ -106,6 +106,14 @@ typedef struct PBRLabRecipe {
     float roughness_albedo_limit;    // Maximum |correlation| of varied roughness with blurred luminance, [0,1]; 1 is off.
     float substrate_relief;          // Flat preset: deterministic cosmetic paint/film substrate relief strength, [0,1]; the
                                      // artwork is unchanged. 0 keeps a flat graphic flat.
+    // Added in 1.6.0 (docs/DERIVATION.md, "Learned amplitude", "Baked lighting", "Detail evenness"). PBRLabDefaultRecipe
+    // enables the first two; zero values reproduce 1.5.0.
+    float learned_form_amplitude;    // With guide normals: the learned form keeps this x its own rms slope (never more,
+                                     // at most 0.5) instead of being rescaled to the preset target, [0,2]; 0 = 1.5.0.
+    float baked_light_removal;       // With guide normals: shading that the learned relief explains is divided out of the
+                                     // albedo (it still shapes the relief), [0,1]; 0 keeps the albedo as conditioned.
+    float detail_evenness;           // Lifts fine relief in quiet regions (paint, plate faces) toward the tile's level, by
+                                     // (tile rms / local rms)^evenness, at most 4x, [0,1]; 0 = off (the default recipe).
 } PBRLabRecipe;
 
 typedef struct PBRLabMap {
@@ -138,6 +146,12 @@ typedef struct PBRLabDerivationInfo {
     float roughness_albedo_correlation_after;
     // Measured guide form (PBRLabInput.guide_normals_measured): its rms slope, kept as measured (0 otherwise).
     float measured_form_rms_slope;
+    // Added in 1.6.0.
+    float learned_form_rms_slope;    // Rms slope of the learned guide normals (of the form band with a measured guide or
+                                     // learned_form_amplitude 0); 0 without a guide.
+    float baked_lighting;            // Share of the albedo's 2-128 reference-px log-luminance variance explained by shading
+                                     // of the learned relief, [0,1]; -1 when not measured (no guide).
+    float baked_lighting_removed;    // Share of that shading divided out of the albedo, [0,1].
 } PBRLabDerivationInfo;
 
 // Added in 1.4.0. Wrap-seam measures of linear-light luminance (see docs/DERIVATION.md).

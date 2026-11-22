@@ -27,13 +27,25 @@ constexpr float kDefaultRepairBand = 0.12f;     // Albedo repair band per edge (
 constexpr float kAutoCutCostRatio = 4.0f;      // Auto repair: keep the quilt unless its cut is this many times more
                                                 // visible than ordinary neighbouring pixels, else blend.
 // Learned-geometry frequency split, in reference pixels of box-equivalent radius (Gaussian sigma = radius/sqrt 3).
-constexpr float kCrossoverPixels = 5.2f;       // sigma 3 px: below it detail comes from the albedo bands.
+constexpr float kCrossoverPixels = 5.2f;       // sigma 3 px: below it detail comes from the albedo bands (1.3.0-1.5.0).
+// 1.6.0 (learned_form_amplitude > 0): the learned form keeps its whole band and the photo detail starts at sigma 1.5 px.
+// On 2048-pixel sources, which the estimator sees at full resolution, half or more of its slope lies in walls and edges
+// finer than sigma 3 px (perforations, fastener rims, seams); the 1.5.0 crossover replaced it with photo detail scaled
+// to the prior, which halved the relief of those features.
+constexpr float kLearnedCrossoverPixels = 2.6f;
 constexpr float kFormCutFraction = 0.0866f;    // sigma = tile/20: longer wavelengths are estimator bias (bowls, tilt)
                                                // or composition, and would repeat visibly when tiled.
 constexpr float kCorrelationLow = 5.2f, kCorrelationHigh = 13.9f; // sigma 3..8 px band used to orient detail.
 constexpr double kPolarityConfidence = 0.1;    // |correlation| needed before the learned field sets the detail sign.
 constexpr double kFormGain = 3.0;              // Learned form share = gain x learned rms slope / target, capped.
 constexpr double kMaxFormShare = 0.7;
+constexpr double kMaxLearnedFormSlope = 0.5;   // 1.6.0: the most rms slope (about 27 degrees) learned form may keep.
+// 1.6.0 baked lighting: the band (reference px) in which painted-in shading is fitted, and the explained-variance share
+// at which removal starts and is complete.
+constexpr float kBakedLightLowSigma = 2.0f, kBakedLightHighSigma = 128.0f;
+constexpr double kBakedLightStart = 0.03, kBakedLightFull = 0.10;
+// 1.6.0 detail evenness: the window (reference px, box radius) of the local detail rms, and the largest lift.
+constexpr float kDetailEvennessWindow = 16.0f, kDetailEvennessMaxGain = 4.0f;
 // Measured guide form: wavelengths up to tile/4 are kept (the caller has removed the surface plane), and albedo detail
 // keeps at least this fraction of the target slope even when the measured form alone exceeds it.
 constexpr float kMeasuredFormCutFraction = 0.25f;
@@ -52,7 +64,12 @@ constexpr float kDefaultRoughnessAlbedoLimit = 0.45f;
 constexpr float kRobustHeightQuantile = 0.005f;  // Height export: the 0.5..99.5 % geometry range is the linear bulk (robust depth)
 constexpr float kRobustHeightTail = 0.01f;       // ...and the outliers are compressed into 1 % of each end of the range.
 constexpr float kSubstrateSlope = 0.035f;        // Flat-preset substrate rms slope at substrate_relief 1 (painted film).
-constexpr int kAOStepsPerSide = 8;
+constexpr int kAOStepsPerSide = 12;
+// Horizon taps are spaced quadratically (XeGTAO's sample distribution power 2) at radii of 16 px and more: dense near the
+// pixel, where thin grooves and fastener rims are, and sparse out to the radius, where broad valleys (ribs, quilting,
+// tile bevels) are. The last
+// kAOFalloffRange of the radius fades a tap's horizon out, so a far occluder never switches on at a hard cut-off.
+constexpr float kAOFalloffRange = 0.4f;
 
 float clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
 int wrap(int x, int n) { x %= n; return x < 0 ? x + n : x; }
@@ -273,7 +290,8 @@ bool valid(const PBRLabInput *in, const PBRLabRecipe *r, std::string &why) {
         !in01(r->albedo_equalize, 1) || !in01(r->seamless_blend, .45f) ||
         !in01(r->guide_normal_weight, 1) || r->seamless_mode > 1 || r->albedo_repair > 3 ||
         !in01(r->mid_relief_share, .8f) || !in01(r->tile_metres, 64) || !in01(r->roughness_albedo_limit, 1) ||
-        !in01(r->substrate_relief, 1)) {
+        !in01(r->substrate_relief, 1) || !in01(r->learned_form_amplitude, 2) || !in01(r->baked_light_removal, 1) ||
+        !in01(r->detail_evenness, 1)) {
         why = "recipe contains an invalid preset or out-of-range parameter"; return false;
     }
     return true;
@@ -428,6 +446,22 @@ private:
     }
 };
 
+// Rms slope (tangent) of the guide normals themselves, about their mean tilt, with guideHeight's clamping (1.6.0). The
+// multigrid integration below loses part of the steepest, finest walls, so the learned amplitude is read from here.
+double guideSlopeRms(const PBRLabInput *input, int width, int height) {
+    double sx = 0, sy = 0, sxx = 0;
+    for (int y = 0; y < height; ++y) {
+        const uint8_t *row = input->guide_normal_rgba8 + static_cast<size_t>(y) * input->guide_normal_row_bytes;
+        for (int x = 0; x < width; ++x) {
+            const float nx = row[x * 4] / 127.5f - 1.0f, ny = row[x * 4 + 1] / 127.5f - 1.0f;
+            const float nz = std::max(row[x * 4 + 2] / 127.5f - 1.0f, .15f);
+            const double gx = std::clamp(-nx / nz, -4.0f, 4.0f), gy = std::clamp(ny / nz, -4.0f, 4.0f);
+            sx += gx; sy += gy; sxx += gx * gx + gy * gy;
+        }
+    }
+    const double n = static_cast<double>(width) * height;
+    return std::sqrt(std::max(sxx / n - (sx / n) * (sx / n) - (sy / n) * (sy / n), 0.0));
+}
 // Guide normals -> pixel-space height (depth in pixels). Periodic when tiled; the caller band-limits it.
 std::vector<float> guideHeight(const PBRLabInput *input, int width, int height, bool tiled) {
     const size_t count = static_cast<size_t>(width) * height;
@@ -815,15 +849,15 @@ void conditionAlbedo(std::vector<uint8_t> &albedo, int width, const PBRLabRecipe
 
 // Precomputed horizon sample for one side of one GTAO slice. Samples lie exactly on the slice line and
 // are read bilinearly, so planar surfaces of any orientation produce exact horizons.
-struct AOSample { int x0, y0; float fx, fy, distanceSquared; };
+struct AOSample { int x0, y0; float fx, fy, distanceSquared, weight; };
 struct AOSlice {
     float dirX, dirY;                                  // Image-space slice direction (x right, y down).
     std::array<AOSample, kAOStepsPerSide> positive{}, negative{};
     int count = 0;
 };
-AOSample makeSample(float ox, float oy) {
+AOSample makeSample(float ox, float oy, float weight) {
     float fx0 = std::floor(ox), fy0 = std::floor(oy);
-    return {static_cast<int>(fx0), static_cast<int>(fy0), ox - fx0, oy - fy0, ox * ox + oy * oy};
+    return {static_cast<int>(fx0), static_cast<int>(fy0), ox - fx0, oy - fy0, ox * ox + oy * oy, weight};
 }
 std::array<AOSlice, kAOSlices> makeSlices(float radius) {
     std::array<AOSlice, kAOSlices> slices{};
@@ -833,12 +867,17 @@ std::array<AOSlice, kAOSlices> makeSlices(float radius) {
         slice.dirX = std::cos(phi); slice.dirY = std::sin(phi);
         if (std::abs(slice.dirX) < 1e-6f) slice.dirX = 0;
         if (std::abs(slice.dirY) < 1e-6f) slice.dirY = 0;
+        // Quadratic spacing from a 16 px radius; uniform below 4 px, where squared steps would crowd under a pixel
+        // and AO would change with resolution.
+        const float power = 1.0f + std::clamp((radius - 4.0f) / 12.0f, 0.0f, 1.0f);
         for (int step = 1; step <= kAOStepsPerSide; ++step) {
-            float distance = radius * static_cast<float>(step) / kAOStepsPerSide;
+            const float t = static_cast<float>(step) / kAOStepsPerSide;
+            float distance = radius * std::pow(t, power);
             if (distance < .5f) continue;
+            const float weight = std::clamp((radius - distance) / (kAOFalloffRange * radius), 0.0f, 1.0f);
             float ox = slice.dirX * distance, oy = slice.dirY * distance;
-            slice.positive[slice.count] = makeSample(ox, oy);
-            slice.negative[slice.count] = makeSample(-ox, -oy);
+            slice.positive[slice.count] = makeSample(ox, oy, weight);
+            slice.negative[slice.count] = makeSample(-ox, -oy, weight);
             ++slice.count;
         }
     }
@@ -855,7 +894,81 @@ struct PBRLabResult {
     PBRLabAlbedoRepairInfo repair{};
 };
 
-extern "C" const char *PBRLabVersion(void) { return "1.5.0"; }
+extern "C" const char *PBRLabVersion(void) { return "1.6.0"; }
+
+namespace {
+// Baked lighting (1.6.0, docs/DERIVATION.md "Baked lighting"). Generated and photographed colour maps often carry the
+// shading of their own relief: a highlight on one side of a rivet, a shadowed rib flank, a darker steep puff edge. The
+// learned relief predicts that shading. Under one distant light, n.l of a gently sloped surface is about
+// lz (1 - |g|^2 / 2) - lx gx - ly gy, so in log luminance the shading is linear in the slope components and the squared
+// slope. Those three features and the height itself (which stands in for occlusion, crevice dirt and holes: albedo
+// that legitimately follows relief) are band-passed (2-128 reference px) and fitted to the band-passed log luminance by
+// least squares. Only the n.l part is returned (log-domain shading per pixel); `explained` is its share of the band's
+// variance. A positive squared-slope weight (steep = brighter) is not n.l shading and is dropped.
+std::vector<float> bakedShading(const std::vector<float> &logLum, const std::vector<float> &learned, int width, int height,
+                                bool tiled, float scale, double &explained) {
+    const size_t count = static_cast<size_t>(width) * height;
+    explained = 0;
+    auto radius = [&](float sigma) { return std::max(1, static_cast<int>(std::lround(sigma * std::numbers::sqrt3_v<float> * scale))); };
+    const int lo = radius(kBakedLightLowSigma), hi = radius(std::min(kBakedLightHighSigma, kReferenceSize / 8.0f));
+    if (hi <= lo) return {};
+    auto band = [&](const std::vector<float> &f) {
+        auto fine = smoothBlur(f, width, height, lo, tiled);
+        auto coarse = smoothBlur(f, width, height, hi, tiled);
+        for (size_t i = 0; i < count; ++i) fine[i] -= coarse[i];
+        return fine;
+    };
+    const auto smooth = smoothBlur(learned, width, height, lo, tiled);
+    std::vector<float> gx(count), gy(count), g2(count);
+    for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
+        auto H = [&](int xx, int yy) { return smooth[at(border(xx, width, tiled), border(yy, height, tiled), width)]; };
+        const size_t i = at(x, y, width);
+        gx[i] = .5f * (H(x + 1, y) - H(x - 1, y));
+        gy[i] = .5f * (H(x, y + 1) - H(x, y - 1));
+        g2[i] = gx[i] * gx[i] + gy[i] * gy[i];
+    }
+    const std::array<std::vector<float>, 4> features{band(learned), band(gx), band(gy), band(g2)};
+    const auto target = band(logLum);
+    double total = 0;
+    for (float t : target) total += static_cast<double>(t) * t;
+    if (total <= 1e-12) return {};
+    auto solve = [&](int n, std::array<double, 4> &c) {
+        std::array<std::array<double, 5>, 4> m{};
+        for (size_t i = 0; i < count; ++i)
+            for (int a = 0; a < n; ++a) {
+                const double fa = features[a][i];
+                for (int b = 0; b < n; ++b) m[a][b] += fa * features[b][i];
+                m[a][n] += fa * target[i];
+            }
+        for (int col = 0; col < n; ++col) { // Gaussian elimination with partial pivoting.
+            int pivot = col;
+            for (int r = col + 1; r < n; ++r) if (std::abs(m[r][col]) > std::abs(m[pivot][col])) pivot = r;
+            if (std::abs(m[pivot][col]) < 1e-12 * (1.0 + std::abs(m[col][col]))) return false;
+            std::swap(m[col], m[pivot]);
+            for (int r = 0; r < n; ++r) {
+                if (r == col) continue;
+                const double f = m[r][col] / m[col][col];
+                for (int k = col; k <= n; ++k) m[r][k] -= f * m[col][k];
+            }
+        }
+        c = {};
+        for (int a = 0; a < n; ++a) c[a] = m[a][n] / m[a][a];
+        return true;
+    };
+    std::array<double, 4> c{};
+    if (!solve(4, c)) return {};
+    if (c[3] > 0 && !solve(3, c)) return {};
+    std::vector<float> shading(count);
+    double residual = 0;
+    for (size_t i = 0; i < count; ++i) {
+        shading[i] = static_cast<float>(c[1] * features[1][i] + c[2] * features[2][i] + c[3] * features[3][i]);
+        const double r = target[i] - shading[i];
+        residual += r * r;
+    }
+    explained = std::clamp(1.0 - residual / total, 0.0, 1.0);
+    return shading;
+}
+} // namespace
 
 extern "C" PBRLabRecipe PBRLabDefaultRecipe(PBRLabPreset preset) {
     PBRLabRecipe r{};
@@ -869,7 +982,7 @@ extern "C" PBRLabRecipe PBRLabDefaultRecipe(PBRLabPreset preset) {
     if (r.preset == PBRLabPresetCoatedMetal) r.roughness_base = .38f;
     if (r.preset == PBRLabPresetBareMetal) r.roughness_base = .3f;
     r.roughness_variation = r.preset == PBRLabPresetFlat ? 0.0f : .3f;
-    r.ao_radius_pixels = 10.0f;
+    r.ao_radius_pixels = 16.0f; // 1.6.0 (10 before): with quadratic taps it reaches seams and pressed ribs, not only pits.
     r.tile_wrap = 1;
     r.assigned_metalness_enabled = 0;
     r.assigned_metalness = 0;
@@ -886,6 +999,9 @@ extern "C" PBRLabRecipe PBRLabDefaultRecipe(PBRLabPreset preset) {
     r.tile_metres = 0.0f;
     r.roughness_albedo_limit = kDefaultRoughnessAlbedoLimit;
     r.substrate_relief = 0.0f;
+    r.learned_form_amplitude = r.preset == PBRLabPresetFlat ? 0.0f : 1.0f;
+    r.baked_light_removal = r.preset == PBRLabPresetFlat ? 0.0f : 1.0f;
+    r.detail_evenness = 0.0f;
     return r;
 }
 
@@ -972,8 +1088,10 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
         // Geometry is carried in pixels of depth (so its gradient is the tangent of the surface slope) before
         // normal_strength, which scales the whole surface: normals, AO, diagnostics and the height span.
         std::vector<float> geometry(count, 0.0f);
+        std::vector<float> bakedLight; // Log-domain shading to divide out of the albedo (1.6.0); empty = none.
         PBRLabDerivationInfo info{};
         info.detail_polarity = recipe->height_polarity;
+        info.baked_lighting = -1.0f;
         if (input->height_override_r16) {
             for (int y = 0; y < height; ++y) {
                 const uint8_t *row = input->height_override_r16 + static_cast<size_t>(y) * input->height_override_row_bytes;
@@ -991,9 +1109,29 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                 auto medium = smoothBlur(logLum, width, height, radius(8), tiled);
                 checkpoint(progress, context, .20f);
                 auto large = smoothBlur(logLum, width, height, radius(24), tiled);
+                std::vector<float> high(count);
+                for (size_t i = 0; i < count; ++i) high[i] = logLum[i] - small[i];
+                // Detail evenness (1.6.0). The fine band's rms slope is dominated by a few strong edges (fastener rims,
+                // seams, scuffs), so a global amplitude prior leaves quiet regions such as paint or plate faces flat.
+                // Each pixel's fine detail is lifted by (tile rms / local rms over 16 reference px)^evenness, at most
+                // kDetailEvennessMaxGain, never lowered; the relief prior still sets the overall amplitude afterwards.
+                if (recipe->detail_evenness > 0) {
+                    std::vector<float> energy(count);
+                    double total = 0;
+                    for (size_t i = 0; i < count; ++i) { energy[i] = high[i] * high[i]; total += energy[i]; }
+                    const float global = static_cast<float>(std::sqrt(total / static_cast<double>(count)));
+                    if (global > 1e-6f) {
+                        energy = smoothBlur(energy, width, height, radius(kDetailEvennessWindow), tiled);
+                        for (size_t i = 0; i < count; ++i) {
+                            const float local = std::sqrt(std::max(energy[i], 0.0f));
+                            const float ratio = global / std::max(local, global / kDetailEvennessMaxGain);
+                            high[i] *= std::clamp(std::pow(ratio, recipe->detail_evenness), 1.0f, kDetailEvennessMaxGain);
+                        }
+                    }
+                }
                 signal.resize(count);
                 for (size_t i = 0; i < count; ++i)
-                    signal[i] = presetSignal(recipe->preset, logLum[i] - small[i], small[i] - medium[i], medium[i] - large[i]);
+                    signal[i] = presetSignal(recipe->preset, high[i], small[i] - medium[i], medium[i] - large[i]);
                 signalRms = rmsSlope(signal, width, height, tiled);
             }
             // Relief amplitude is an explicit prior: the preset's target rms surface slope, scaled by height_strength.
@@ -1002,6 +1140,19 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
             if (useGuide) {
                 auto learned = guideHeight(input, width, height, tiled);
                 checkpoint(progress, context, .24f);
+                {
+                    double explained = 0;
+                    auto shading = bakedShading(logLum, learned, width, height, tiled, scale, explained);
+                    info.baked_lighting = static_cast<float>(explained);
+                    // An authored albedo with its authored normal map is the artist's: measured, never changed.
+                    const double removal = input->authored_normal_rgba8 ? 0.0 : recipe->baked_light_removal *
+                        std::clamp((explained - kBakedLightStart) / (kBakedLightFull - kBakedLightStart), 0.0, 1.0);
+                    if (removal > 0 && !shading.empty()) {
+                        for (auto &v : shading) v *= static_cast<float>(removal);
+                        bakedLight = std::move(shading);
+                        info.baked_lighting_removed = static_cast<float>(removal);
+                    }
+                }
                 // Learned form: the band between the crossover and a fifth of the tile. Scene-trained estimators
                 // add tile-scale bowls and tilt below that band and are blurred above it.
                 const bool measured = input->guide_normals_measured != 0;
@@ -1010,9 +1161,12 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                 auto lowest = smoothBlur(learned, width, height, formRadius, tiled);
                 std::vector<float> band(count);
                 for (size_t i = 0; i < count; ++i) band[i] = learned[i] - lowest[i];
-                const int crossover = radius(kCrossoverPixels);
+                // 1.6.0 (learned amplitude): the form is the whole learned band, sharp walls included, and the photo
+                // supplies only the detail finer than sigma 1.5 px.
+                const bool learnedAmplitude = recipe->learned_form_amplitude > 0 && !measured;
+                const int crossover = radius(learnedAmplitude ? kLearnedCrossoverPixels : kCrossoverPixels);
                 if (hasSignal) {
-                    auto form = smoothBlur(band, width, height, crossover, tiled);
+                    auto form = learnedAmplitude ? band : smoothBlur(band, width, height, crossover, tiled);
                     const double formRms = rmsSlope(form, width, height, tiled);
                     // The learned field orients the fine detail: correlate both in a band the estimator resolves.
                     auto learnedFine = smoothBlur(learned, width, height, radius(kCorrelationLow), tiled);
@@ -1030,13 +1184,12 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                     std::vector<float> detail(count);
                     for (size_t i = 0; i < count; ++i) detail[i] = signal[i] - signalLow[i];
                     const double detailRms = rmsSlope(detail, width, height, tiled);
+                    info.learned_form_rms_slope = static_cast<float>(formRms);
                     // Learned form earns its share of the slope energy by its own amplitude: an estimator that sees
                     // an almost flat surface contributes little form rather than having its noise amplified.
                     double share = target > 0 ? std::clamp(kFormGain * formRms / target, 0.0, kMaxFormShare) : 0.0;
                     if (formRms <= 1e-9) share = 0;
                     if (detailRms <= 1e-9) share = formRms > 1e-9 ? 1.0 : 0.0;
-                    const float formScale = share > 0 ? static_cast<float>(std::sqrt(share) / formRms) : 0.0f;
-                    const float detailScale = detailRms > 1e-9 ? static_cast<float>(std::sqrt(1.0 - share) / detailRms) * detailSign : 0.0f;
                     const float heuristicScale = static_cast<float>(polarity / signalRms);
                     if (measured) {
                         // Measured form keeps its own slope (pixels of depth per pixel = the surface tangent) and its
@@ -1055,14 +1208,34 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                     } else {
                     // height_polarity -1 inverts the learned relief too (1.4.0): the learned field decides the
                     // direction, the recipe can still flip it.
+                    // Learned amplitude (1.6.0). Up to 1.5.0 the fused field was always rescaled to the preset target,
+                    // so the estimator's deep seams, fasteners and perforations were flattened to the prior (a riveted
+                    // plate kept a third of the slope the estimator saw) and the form took slope away from the photo
+                    // detail. With learned_form_amplitude a > 0 the form keeps a x the guide's own rms slope (at most
+                    // kMaxLearnedFormSlope) and the photo detail moves toward the full target. a = 0 is exactly the
+                    // 1.5.0 fusion.
+                    const double amplitude = std::clamp(static_cast<double>(recipe->learned_form_amplitude), 0.0, 2.0);
+                    const double learnedSlope = learnedAmplitude ? guideSlopeRms(input, width, height) : formRms;
+                    info.learned_form_rms_slope = static_cast<float>(learnedSlope);
+                    const double keptForm = std::min(amplitude * learnedSlope, kMaxLearnedFormSlope);
+                    // At amplitude 1 the form is exactly the estimator's (never amplified) and the detail is the
+                    // whole target; in between both move linearly from their 1.5.0 shares.
+                    const double toward = std::min(amplitude, 1.0);
+                    const double formSlope = std::max(std::sqrt(share) * target * (1.0 - toward), keptForm);
+                    const double detailShare = std::sqrt(1.0 - share);
+                    const double detailSlope = (detailShare + (1.0 - detailShare) * toward) * target;
+                    const double fusedSlope = std::sqrt(formSlope * formSlope + detailSlope * detailSlope);
+                    const float formGain = formRms > 1e-9 ? static_cast<float>(formSlope / formRms) : 0.0f;
+                    const float detailGain = detailRms > 1e-9 ? static_cast<float>(detailSlope / detailRms) * detailSign : 0.0f;
                     std::vector<float> mixed(count);
                     for (size_t i = 0; i < count; ++i)
-                        mixed[i] = (1.0f - guideWeight) * heuristicScale * signal[i] +
-                                   guideWeight * polarity * (formScale * form[i] + detailScale * detail[i]);
+                        mixed[i] = (1.0f - guideWeight) * heuristicScale * target * signal[i] +
+                                   guideWeight * polarity * (formGain * form[i] + detailGain * detail[i]);
                     const double mixedRms = rmsSlope(mixed, width, height, tiled);
-                    const float normalize = mixedRms > 1e-9 ? static_cast<float>(target / mixedRms) : 0.0f;
+                    const double wanted = (1.0 - guideWeight) * target + guideWeight * fusedSlope;
+                    const float normalize = mixedRms > 1e-9 ? static_cast<float>(wanted / mixedRms) : 0.0f;
                     for (size_t i = 0; i < count; ++i) geometry[i] = mixed[i] * normalize;
-                    info.learned_form_share = static_cast<float>(share) * guideWeight;
+                    info.learned_form_share = fusedSlope > 1e-12 ? static_cast<float>(formSlope * formSlope / (fusedSlope * fusedSlope)) * guideWeight : 0.0f;
                     info.learned_detail_correlation = static_cast<float>(correlation);
                     info.detail_polarity = static_cast<int32_t>(guideWeight >= .5f ? detailSign * polarity : polarity);
                     }
@@ -1159,6 +1332,17 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                 }
         }
         for (auto &g : geometry) g *= recipe->normal_strength;
+        // Baked lighting (1.6.0): the relief above was read from the shaded image, so the painted light still shapes it;
+        // the exported albedo (and the roughness cues below) are de-lit. Hue is kept and the gain is clamped to 1/4..4.
+        if (!bakedLight.empty()) {
+            for (size_t i = 0; i < count; ++i) {
+                const float gain = std::clamp(std::exp(-bakedLight[i]), .25f, 4.0f);
+                for (int c = 0; c < 3; ++c) albedo[i * 4 + c] = srgbByte(lut[albedo[i * 4 + c]] * gain);
+                luminance[i] = kLinearLuminance[0] * lut[albedo[i * 4]] + kLinearLuminance[1] * lut[albedo[i * 4 + 1]] +
+                               kLinearLuminance[2] * lut[albedo[i * 4 + 2]];
+                logLum[i] = std::log(luminance[i] + kLogLuminanceFloor);
+            }
+        }
         checkpoint(progress, context, .28f);
 
         // Export: authored height keeps its bytes. Estimated geometry uses the full 16-bit range (lowest point 0,
@@ -1353,7 +1537,7 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                                     float rise = (top + (bottom - top) * t.fy) * aoDepth - center;
                                     // cos(angle from +Z) of the vector to the sample.
                                     float cosH = rise / std::sqrt(rise * rise + t.distanceSquared);
-                                    best = std::max(best, cosH);
+                                    best = std::max(best, -1.0f + (cosH + 1.0f) * t.weight);
                                 }
                                 return best;
                             };
