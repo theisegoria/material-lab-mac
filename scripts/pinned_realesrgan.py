@@ -162,8 +162,12 @@ def main() -> None:
     height, width = pixels.shape[:2]
     if height != width:
         raise RuntimeError(f"Material Lab input must be square; got {width}x{height} (crop before upscaling)")
-    if min(height, width) < 2 or max(height, width) * args.scale > 4096:
-        raise RuntimeError("upscaled dimensions must remain within the 2..4096 pixel Material Lab input limit")
+    # --resolution passes are wrap-padded by a sixteenth of the tile on each side before they reach this adapter and
+    # cropped afterwards, so a 2048 -> 4096 pass sends 2304 px and gets 4608 back; the CLI decodes pass outputs up to
+    # 8192 + 2 * 8192 / 16 = 9216 px (CLI.mm, runResolution). A plain pre-upscale is still held to 4096 by the CLI's
+    # own input decode.
+    if min(height, width) < 2 or max(height, width) * args.scale > 9216:
+        raise RuntimeError("upscaled dimensions must remain within 2..9216 pixels (an 8192 tile plus its wrap padding)")
 
     model_name = f"RealESRGAN_x{args.scale}plus"
     weight = vendor.ROOT / "weights" / f"{model_name}.pth"
