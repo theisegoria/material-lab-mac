@@ -70,6 +70,8 @@ Fix (CLI 1.5.1, 26 November): the pinned adapter refused every `--resolution` pa
 remain within the 2..4096 pixel Material Lab input limit", because the wrap-padded pass input (2304 px for a 2048 ->
 4096 pass) upscales past 4096 before the crop. The adapter now allows pass outputs up to 9216 px, the CLI's own pass
 decode bound (an 8192 tile plus a sixteenth of padding on each side); a plain pre-upscale is still held to 4096 by the
-CLI's input decode. Verified by a real 1600 -> 4096 derivation through a vendored copy of the core on the CPU.
+CLI's input decode. Verified by a real 1600 -> 4096 derivation through a vendored copy of the core on the CPU (one 2304 ->
+4608 pass took 13.5 min and 33 CPU-minutes niced on the loaded dev M5 with the old 128 px tiles). The adapter's
+default tile is now 512 px (context overhead 1.4x instead of 3.1x).
 
 Verification (17 November): the CLI tests run the 4096 path end to end with `core/tests/ResolutionStub.py`, a sips-resize stand-in, both as a custom upscaler and through the pinned-adapter lookup (fake vendor root). They check the pass plan, wrap padding, receipts, the tiling albedo seam, and the clear failure when no upscaler is installed. The real Real-ESRGAN adapter was not run through `--resolution` (CPU passes at 4K are slow, and the machine was loaded), and no 8192 derivation was run.

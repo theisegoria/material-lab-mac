@@ -121,7 +121,10 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--scale", type=int, choices=(2, 4), default=2)
     parser.add_argument("--device", choices=("cpu", "mps"), default="cpu")
-    parser.add_argument("--tile", type=int, default=128)
+    # 512 px tiles: with 48 px of context on each side a 128 px tile computes (224/128)^2 = 3.1x the image, a 512 px
+    # tile (608/512)^2 = 1.4x, so a 2304 -> 4608 CPU pass takes about half the time; the x2 model works on a
+    # pixel-unshuffled half-size tensor, so a 608 px patch keeps every feature map near 24 MB.
+    parser.add_argument("--tile", type=int, default=512)
     parser.add_argument("--pad", type=int, default=48)
     parser.add_argument("--threads", type=int, default=os.cpu_count() or 1,
                         help="CPU inference threads (default: all cores)")
