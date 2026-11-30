@@ -5,6 +5,11 @@ options:
   createIntermediateGroups: false
   deploymentTarget:
     iOS: '27.0'
+packages:
+  # MaterialLabKit: the derivation core, the shared model, material operations and UI sounds (Package.swift at the
+  # repo root).
+  MaterialLabKit:
+    path: ../..
 settings:
   base:
     SWIFT_VERSION: '5.0'
@@ -14,9 +19,6 @@ settings:
     TARGETED_DEVICE_FAMILY: '1'
     DEVELOPMENT_TEAM: ''
     CODE_SIGNING_ALLOWED: NO
-    HEADER_SEARCH_PATHS:
-      - $(SRCROOT)/../../core/include
-    SWIFT_OBJC_BRIDGING_HEADER: Sources/Bridge/MaterialCapture-Bridging-Header.h
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     INFOPLIST_FILE: Sources/Info.plist
     GENERATE_INFOPLIST_FILE: NO
@@ -27,35 +29,13 @@ targets:
     sources:
       - path: Sources
       - path: Resources/Assets.xcassets
-      - path: ../../core/src/PBRMaterialLab.cpp
-        group: Core
-        # The derivation kernel is ~10x slower at -O0; optimize it in every configuration.
-        compilerFlags: ['-std=c++23', '-O3']
-      - path: ../../core/src/MaterialPresets.cpp
-        group: Core
-        compilerFlags: ['-std=c++23']
-      # The shared engine/interchange exporter (glTF, USDZ, MaterialX, Unreal, Unity...), as in the CLI.
-      - path: ../../core/src/PNGWriter.cpp
-        group: Core
-        compilerFlags: ['-std=c++23', '-O2']
-      - path: ../../core/src/tools/Common.mm
-        group: Core
-        compilerFlags: ['-std=c++23', '-fobjc-arc', '-O2']
-      - path: ../../core/src/tools/Export.mm
-        group: Core
-        compilerFlags: ['-std=c++23', '-fobjc-arc', '-O2']
-      - path: ../../core/src/tools/ExportAPI.mm
-        group: Core
-        compilerFlags: ['-std=c++23', '-fobjc-arc', '-O2']
-      # Layered materials, variants and large tiles (core 1.6); compute-bound like the derivation kernel.
-      - path: ../../core/src/MaterialOps.cpp
-        group: Core
-        compilerFlags: ['-std=c++23', '-O3']
-      - path: ../../core/src/tools/Compose.mm
-        group: Core
-        compilerFlags: ['-std=c++23', '-fobjc-arc', '-O2']
       - path: ../shared
         group: Shared
+      # UI sound cues (Sounds/<cue>.caf), added by the owner; builds without them play nothing.
+      - path: Resources/Sounds
+        type: folder
+        buildPhase: resources
+        optional: true
     # The optional MoGe-2 learned-normal model (git-ignored, ~56 MB; see docs/LEARNED_NORMALS.md) is compiled into
     # the bundle when present. A script phase rather than a source reference: Xcode fails the build on a missing
     # .mlpackage even when XcodeGen marks the path optional, and builds without the model must still succeed.
@@ -79,7 +59,10 @@ targets:
           mkdir -p "$dst"
           xcrun coremlcompiler compile "$src" "$dst" --platform ios --deployment-target "$IPHONEOS_DEPLOYMENT_TARGET"
     dependencies:
-      - sdk: libz.tbd
+      - package: MaterialLabKit
+        product: MaterialLabKit
+      - package: MaterialLabKit
+        product: MaterialLabSounds
     settings:
       base:
         ENABLE_USER_SCRIPT_SANDBOXING: NO

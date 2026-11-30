@@ -406,6 +406,7 @@ private struct CameraCaptureView: View {
                     ShutterButton(isBusy: isCapturing) {
                         isCapturing = true
                         shutterCount += 1
+                        store.shutterPressed()
                         if supportsFlashPair && preferFlashPair && !(supportsDepth && preferDepth) {
                             camera.captureFlashPair()
                         } else {

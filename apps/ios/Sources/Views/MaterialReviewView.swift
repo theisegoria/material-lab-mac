@@ -1,3 +1,4 @@
+import MaterialLabKit
 import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
@@ -57,6 +58,8 @@ struct MaterialReviewView: View {
     @State private var showExportTargets = false
     @State private var exportFolder: ExportFolderDocument?
     @State private var exportingFolder = false
+    @State private var composeRequest: ComposeRequest?
+    @State private var isStaging = false
     @FocusState private var focusedField: Field?
 
     private enum Field { case label, category }
@@ -134,6 +137,10 @@ struct MaterialReviewView: View {
                 exportingFolder = true
             }
             .presentationDetents([.large])
+        }
+        .sheet(item: $composeRequest) { request in
+            composeSheet(request)
+                .presentationDetents([.large])
         }
         .fileExporter(isPresented: $exportingFolder, document: exportFolder, contentType: .folder,
                       defaultFilename: exportFolder?.url?.lastPathComponent ?? "material") { result in
@@ -411,7 +418,92 @@ struct MaterialReviewView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                Divider().padding(.vertical, 2)
+                HStack(spacing: 10) {
+                    composeButton("Variant", systemImage: "dice", kind: .variant)
+                    composeButton("Large Tile", systemImage: "square.grid.2x2", kind: .largeTile)
+                    composeButton("Layer", systemImage: "square.3.layers.3d", kind: .layer)
+                }
+                .disabled(isStaging)
+                Text("Make a seeded variant, a larger non-repeating tile, or layer another material over this one. The result is saved or shared as a new material.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+    }
+
+    // MARK: Material operations
+
+    enum ComposeKind { case variant, largeTile, layer }
+
+    struct ComposeRequest: Identifiable {
+        let kind: ComposeKind
+        let bundle: URL
+        var id: String { bundle.path }
+    }
+
+    private func composeButton(_ title: LocalizedStringKey, systemImage: String, kind: ComposeKind) -> some View {
+        Button {
+            Task { await stage(kind) }
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: systemImage).font(.title3)
+                Text(title).font(.caption.weight(.medium))
+            }
+            .frame(maxWidth: .infinity, minHeight: 52)
+        }
+        .buttonStyle(.glass)
+        .accessibilityLabel(title)
+    }
+
+    private func stage(_ kind: ComposeKind) async {
+        focusedField = nil
+        isStaging = true
+        defer { isStaging = false }
+        do {
+            composeRequest = ComposeRequest(kind: kind, bundle: try await store.stageBundle())
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    @ViewBuilder
+    private func composeSheet(_ request: ComposeRequest) -> some View {
+        let bundle = request.bundle
+        switch request.kind {
+        case .variant:
+            VariantSheet(bundle: bundle, title: store.trimmedLabel) { parameters in
+                let folder = try await store.compose(suffix: "variant \(parameters.seed)", from: bundle) { output in
+                    try MaterialComposer.variant(of: bundle, parameters: parameters, output: output)
+                }
+                offerExport(folder)
+            }
+        case .largeTile:
+            // Above 4096 px a large tile needs more memory than an iPhone gives an app.
+            LargeTileSheet(bundle: bundle, maximumOutput: 4096) { parameters in
+                let folder = try await store.compose(suffix: "\(parameters.tiles)x\(parameters.tiles)", from: bundle) { output in
+                    try MaterialComposer.largeTile(of: bundle, parameters: parameters, output: output)
+                }
+                offerExport(folder)
+            }
+        case .layer:
+            LayerSheet(base: bundle, baseTitle: store.trimmedLabel.isEmpty ? String(localized: "This material") : store.trimmedLabel,
+                       candidates: []) { top, parameters, mask in
+                let folder = try await store.compose(suffix: "layered", from: bundle) { output in
+                    try MaterialComposer.layer(base: bundle, top: top, parameters: parameters, maskImage: mask, output: output)
+                }
+                offerExport(folder)
+            }
+        }
+    }
+
+    /// After the operation's sheet closes, offers the new material folder to Files or another app.
+    private func offerExport(_ folder: URL) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            exportFolder = ExportFolderDocument(url: folder)
+            exportingFolder = true
         }
     }
 

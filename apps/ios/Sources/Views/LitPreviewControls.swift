@@ -1,3 +1,4 @@
+import MaterialLabKit
 import SwiftUI
 
 /// Lighting, displacement and the preview-only wear and wetness sliders under the 3D preview.

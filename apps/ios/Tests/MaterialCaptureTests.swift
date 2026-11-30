@@ -1,3 +1,7 @@
+import struct MaterialLabKit.ExportTarget
+import struct MaterialLabKit.LibraryPreset
+import enum MaterialLabKit.ExportTargetPreference
+import MaterialLabCore
 import ImageIO
 import UniformTypeIdentifiers
 import AppIntents
@@ -485,7 +489,7 @@ final class MaterialCaptureTests: XCTestCase {
     }
 
     func testDeriveMaterialIntentWritesBundleAndFormats() async throws {
-        var intent = DeriveMaterialIntent()
+        let intent = DeriveMaterialIntent()
         intent.photo = IntentFile(data: try XCTUnwrap(syntheticBricks(size: 512).pngData()), filename: "bricks.png")
         intent.material = LibraryPreset.named("red-brick").map(MaterialPresetEntity.init)
         intent.formats = ExportTarget.named(["glb", "unreal"]).map(ExportFormatEntity.init)

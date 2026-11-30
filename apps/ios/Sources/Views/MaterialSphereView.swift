@@ -1,3 +1,4 @@
+import MaterialLabKit
 import Metal
 import RealityKit
 import SwiftUI
