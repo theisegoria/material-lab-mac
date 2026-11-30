@@ -2,12 +2,12 @@ import CoreGraphics
 import RealityKit
 
 /// Image-based lighting for the 3D previews, generated procedurally (nothing to download or bundle).
-enum PreviewEnvironment: String, CaseIterable, Identifiable, Sendable {
+public enum PreviewEnvironment: String, CaseIterable, Identifiable, Sendable {
     case studio, overcast, sunset
-    var id: String { rawValue }
-    var title: String { L(englishTitle) }
-    var englishTitle: String { rawValue.capitalized }
-    var symbol: String {
+    public var id: String { rawValue }
+    public var title: String { L(englishTitle) }
+    public var englishTitle: String { rawValue.capitalized }
+    public var symbol: String {
         switch self {
         case .studio: "light.panel"
         case .overcast: "cloud"
@@ -29,7 +29,7 @@ enum PreviewEnvironment: String, CaseIterable, Identifiable, Sendable {
 
     /// An equirectangular sky (top row = zenith) for `EnvironmentResource`.
     @MainActor
-    func makeResource() -> EnvironmentResource? {
+    public func makeResource() -> EnvironmentResource? {
         let width = 256, height = 128
         let p = palette
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),

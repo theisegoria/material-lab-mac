@@ -1,3 +1,4 @@
+import MaterialLabKit
 import SwiftUI
 
 /// The material library (brick, concrete, wood, metal...) grouped by category, with search.

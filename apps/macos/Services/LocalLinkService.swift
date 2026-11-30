@@ -1,3 +1,4 @@
+import MaterialLabKit
 import AppKit
 import CoreImage.CIFilterBuiltins
 import CryptoKit

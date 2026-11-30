@@ -1,17 +1,17 @@
-import AppKit
+import MaterialLabCore
 import CoreGraphics
 import CryptoKit
 import Foundation
 import ImageIO
 
-enum MaterialEngineError: LocalizedError {
+public enum MaterialEngineError: LocalizedError {
     case unreadableImage(URL)
     case nonSquareImage
     case invalidBuffer
     case derivation(String)
     case cancelled
 
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
         case .unreadableImage(let url): "Cannot decode image: \(url.lastPathComponent)"
         case .nonSquareImage: "The source could not be converted to a square image."
@@ -23,7 +23,7 @@ enum MaterialEngineError: LocalizedError {
 }
 
 /// Cancellation flag plus throttled progress reporting shared with the C core.
-final class DerivationControl: @unchecked Sendable {
+public final class DerivationControl: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
     private var lastReported: Float = -1
@@ -31,28 +31,28 @@ final class DerivationControl: @unchecked Sendable {
     private let onLearned: @Sendable (LearnedProgress?) -> Void
 
     /// `onLearned` receives learned-inference pass progress, then nil when inference ends.
-    init(onProgress: @escaping @Sendable (Float) -> Void,
+    public init(onProgress: @escaping @Sendable (Float) -> Void,
          onLearned: @escaping @Sendable (LearnedProgress?) -> Void = { _ in }) {
         self.onProgress = onProgress
         self.onLearned = onLearned
     }
 
-    func reportLearned(_ value: LearnedProgress?) { onLearned(value) }
+    public func reportLearned(_ value: LearnedProgress?) { onLearned(value) }
 
-    func cancel() {
+    public func cancel() {
         lock.lock()
         cancelled = true
         lock.unlock()
     }
 
-    var shouldContinue: Bool {
+    public var shouldContinue: Bool {
         lock.lock()
         defer { lock.unlock() }
         return !cancelled
     }
 
     /// Forwards at most ~50 updates per derivation so the main actor is not flooded.
-    func report(_ value: Float) {
+    public func report(_ value: Float) {
         lock.lock()
         let forward = value >= 1 || value - lastReported >= 0.02 || value < lastReported
         if forward { lastReported = value }
@@ -85,7 +85,7 @@ private final class WorkingImageCache: @unchecked Sendable {
         guard let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
         else { return nil }
         let stamp = values.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0
-        return "\(role)|\(url.standardizedFileURL.path)|\(values.fileSize ?? -1)|\(stamp)"
+        return "\(role)|\(MaterialEngine.targetSize)|\(url.standardizedFileURL.path)|\(values.fileSize ?? -1)|\(stamp)"
     }
 
     func lookup(_ key: String?) -> Entry? {
@@ -100,14 +100,25 @@ private final class WorkingImageCache: @unchecked Sendable {
         entries.removeAll { $0.key == entry.key }
         entries.insert(entry, at: 0)
         if entries.count > 6 { entries.removeLast(entries.count - 6) }
+        // A 4K or 8K working image is 64-256 MB: keep the newest entry and at most 384 MB in all.
+        var total = 0
+        entries = entries.enumerated().filter { index, cached in
+            total += cached.payload.count
+            return index == 0 || total <= 384 << 20
+        }.map(\.element)
         lock.unlock()
     }
 }
 
-enum MaterialEngine {
-    static let targetSize = 1024
+public enum MaterialEngine {
+    /// The interactive working size (live previews in the apps).
+    public static let defaultSize = 1024
+    /// Output sizes offered for derivations and exports. 8192 needs about 5 GB of memory.
+    public static let outputSizes = [1024, 2048, 4096, 8192]
+    /// The square size every buffer of the derivation in progress uses (set per derivation by `derive(size:)`).
+    @TaskLocal static var targetSize = defaultSize
 
-    static func defaultRecipe(for preset: MaterialPreset) -> MaterialRecipe {
+    public static func defaultRecipe(for preset: MaterialPreset) -> MaterialRecipe {
         let native = PBRLabDefaultRecipe(preset.cValue)
         var recipe = MaterialRecipe(
             preset: preset,
@@ -140,11 +151,45 @@ enum MaterialEngine {
 
     /// `learnedCoarse` derives with a quick single-tile learned field unless the full one is already cached
     /// (the store then refines in the background); exports always use the full field.
-    static func derive(
+    /// Derives every map of `source` at `size` x `size` (512...8192). Runs synchronously on the calling thread; use
+    /// `derive(source:recipe:size:learnedCoarse:progress:)` from async code.
+    public static func derive(
+        source: MaterialSource,
+        recipe: MaterialRecipe,
+        size: Int = defaultSize,
+        control: DerivationControl,
+        learnedCoarse: Bool = false
+    ) throws -> DerivedMaterial {
+        guard (2...8192).contains(size) else { throw MaterialEngineError.derivation("Output size must be 2 to 8192 pixels.") }
+        return try $targetSize.withValue(size) {
+            try deriveAtTargetSize(source: source, recipe: recipe, control: control, learnedCoarse: learnedCoarse)
+        }
+    }
+
+    /// Async derivation with progress and cancellation: cancelling the task stops the core at its next checkpoint
+    /// and throws `MaterialEngineError.cancelled`. `progress` receives 0...1 (about 50 updates) on an arbitrary thread.
+    public static func derive(
+        source: MaterialSource,
+        recipe: MaterialRecipe,
+        size: Int = defaultSize,
+        learnedCoarse: Bool = false,
+        progress: @escaping @Sendable (Float) -> Void = { _ in }
+    ) async throws -> DerivedMaterial {
+        let control = DerivationControl(onProgress: progress)
+        return try await withTaskCancellationHandler {
+            try await Task.detached(priority: .userInitiated) {
+                try derive(source: source, recipe: recipe, size: size, control: control, learnedCoarse: learnedCoarse)
+            }.value
+        } onCancel: {
+            control.cancel()
+        }
+    }
+
+    private static func deriveAtTargetSize(
         source: MaterialSource,
         recipe: MaterialRecipe,
         control: DerivationControl,
-        learnedCoarse: Bool = false
+        learnedCoarse: Bool
     ) throws -> DerivedMaterial {
         let started = Date()
         // An authored metalness map fills the ORM blue channel, which exists only with assigned metalness.
@@ -305,7 +350,7 @@ enum MaterialEngine {
         }
         guard let nativeResult else {
             if !control.shouldContinue { throw MaterialEngineError.cancelled }
-            throw MaterialEngineError.derivation(String(cString: error))
+            throw MaterialEngineError.derivation(String(cBuffer: error))
         }
         defer { PBRLabFreeResult(nativeResult) }
 
@@ -475,7 +520,7 @@ enum MaterialEngine {
                 }
             }
         }
-        guard ok != 0 else { throw MaterialEngineError.derivation("Albedo repair failed: " + String(cString: error)) }
+        guard ok != 0 else { throw MaterialEngineError.derivation("Albedo repair failed: " + String(cBuffer: error)) }
         func seam(_ s: PBRLabWrapSeam) -> AlbedoRepairResult.Seam {
             .init(pixelX: s.pixel_x, pixelY: s.pixel_y, toneX: s.tone_x, toneY: s.tone_y, detail: s.detail)
         }
@@ -495,7 +540,7 @@ enum MaterialEngine {
     // MARK: - Display images
 
     /// Wraps map bytes in a CGImage without copying or converting pixels.
-    static func previewImage(_ map: MaterialMapData) -> CGImage? {
+    public static func previewImage(_ map: MaterialMapData) -> CGImage? {
         if map.format == .r16Linear {
             guard let provider = CGDataProvider(data: map.bytes as CFData) else { return nil }
             return CGImage(
@@ -518,7 +563,7 @@ enum MaterialEngine {
 
     /// Estimated relief is often a few percent of the 16-bit range; stretch it to the full
     /// display range so the preview is readable. Exported data is untouched.
-    static func heightDisplayImage(_ map: MaterialMapData) -> CGImage? {
+    public static func heightDisplayImage(_ map: MaterialMapData) -> CGImage? {
         guard map.format == .r16Linear else { return nil }
         let count = map.width * map.height
         var gray = Data(count: count)
@@ -547,7 +592,7 @@ enum MaterialEngine {
         )
     }
 
-    static func rgbaImage(
+    public static func rgbaImage(
         _ bytes: Data, width: Int, height: Int, rowBytes: Int, colorSpace: CGColorSpace?
     ) -> CGImage? {
         guard let provider = CGDataProvider(data: bytes as CFData), let colorSpace else { return nil }
@@ -563,7 +608,7 @@ enum MaterialEngine {
     }
 
     /// Normal map for renderers that expect +Y (OpenGL/RealityKit). Flips green for DirectX-encoded maps.
-    static func openGLNormalImage(_ material: DerivedMaterial) -> CGImage? {
+    public static func openGLNormalImage(_ material: DerivedMaterial) -> CGImage? {
         guard let normal = material.maps[.normal] else { return nil }
         guard material.recipe.normalYDown else { return material.previews[.normal] }
         var bytes = normal.bytes
@@ -593,7 +638,7 @@ enum MaterialEngine {
 
     /// Lambert + ambient relight in linear light. Azimuth is measured in the image plane
     /// (x right, y down); elevation is the angle above the surface.
-    static func relitImage(_ material: DerivedMaterial, azimuth: Float, elevation: Float) -> CGImage? {
+    public static func relitImage(_ material: DerivedMaterial, azimuth: Float, elevation: Float) -> CGImage? {
         guard let albedo = material.maps[.albedo],
               let normal = material.maps[.normal],
               albedo.width == normal.width, albedo.height == normal.height
@@ -712,7 +757,7 @@ enum MaterialEngine {
 
     /// Decodes a 16-bit grayscale image without colour management, center-crops it to a
     /// square and bilinearly resamples the raw 16-bit samples to the working size.
-    static func decodeHeightOverrideR16(_ bytes: Data) throws -> (pixels: Data, info: WorkingImageInfo) {
+    public static func decodeHeightOverrideR16(_ bytes: Data) throws -> (pixels: Data, info: WorkingImageInfo) {
         let failure = MaterialEngineError.derivation("Height override must be a readable 16-bit grayscale image.")
         guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
               CGImageSourceGetStatus(source) == .statusComplete,
@@ -829,13 +874,13 @@ enum MaterialEngine {
         return (pixels, info)
     }
 
-    static func sha256Hex(_ data: Data) -> String {
+    public static func sha256Hex(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 }
 
 extension MaterialPreset {
-    var cValue: PBRLabPreset {
+    public var cValue: PBRLabPreset {
         switch self {
         case .flat: PBRLabPresetFlat
         case .stone: PBRLabPresetStone
@@ -846,7 +891,7 @@ extension MaterialPreset {
         }
     }
 
-    init(cValue: PBRLabPreset) {
+    public init(cValue: PBRLabPreset) {
         self = Self.allCases.first { $0.cValue == cValue } ?? .flat
     }
 }
@@ -871,13 +916,13 @@ private extension MaterialMapKind {
 }
 
 /// Small, thread-safe thumbnail cache for sidebar, inbox and source previews.
-final class ThumbnailCache: @unchecked Sendable {
-    static let shared = ThumbnailCache()
+public final class ThumbnailCache: @unchecked Sendable {
+    public static let shared = ThumbnailCache()
     private let cache = NSCache<NSString, CGImage>()
 
-    init() { cache.countLimit = 400 }
+    public init() { cache.countLimit = 400 }
 
-    func image(for url: URL, maxPixel: Int) -> CGImage? {
+    public func image(for url: URL, maxPixel: Int) -> CGImage? {
         let key = "\(url.path)#\(maxPixel)" as NSString
         if let hit = cache.object(forKey: key) { return hit }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -895,7 +940,7 @@ final class ThumbnailCache: @unchecked Sendable {
 
 extension MaterialRecipe {
     /// A material-library preset's recipe on its relief prior (with the library's own values only).
-    static func library(_ library: LibraryPreset) -> MaterialRecipe {
+    public static func library(_ library: LibraryPreset) -> MaterialRecipe {
         let r = library.recipe
         var next = MaterialEngine.defaultRecipe(for: MaterialPreset(cValue: r.preset))
         next.heightStrength = r.height_strength

@@ -1,3 +1,5 @@
+import MaterialLabKit
+import MaterialLabSounds
 import Foundation
 import Observation
 import UIKit
@@ -87,7 +89,12 @@ final class CaptureStore {
     /// Incremented on each completed capture/import and full derivation; drives haptics.
     private(set) var importCount = 0
     private(set) var deriveCount = 0
-    var errorMessage: String?
+    var errorMessage: String? {
+        didSet { if errorMessage != nil, errorMessage != oldValue { sounds.play(.error) } }
+    }
+    /// UI sound cues (Settings › Sounds); silent until the owner adds Resources/Sounds, and always in tests.
+    @ObservationIgnored let sounds = AppSounds(cues: [.shutter, .captureSaved, .deriveComplete, .exportComplete, .error],
+                                               output: AppSounds.standardOutput())
 
     /// The contract-validated learned normal model (imported via Files, else bundled); nil when none is available.
     private(set) var learnedModel: LearnedModelInfo?
@@ -195,6 +202,7 @@ final class CaptureStore {
                 await Task.detached(priority: .utility) { library.persistence(for: snapshot.id).saveSource(snapshot) }.value
             }
             scheduleStateSave(immediately: true)
+            if origin == .camera { sounds.play(.captureSaved) }
             return true
         } catch {
             errorMessage = error.localizedDescription
@@ -441,6 +449,7 @@ final class CaptureStore {
                 derivedRevision = revision
                 deriveCount += 1
                 saveThumbnail(from: result)
+                sounds.play(.deriveComplete)
             }
         } catch CaptureError.cancelled {
             // User cancelled or inputs changed mid-derivation.
@@ -660,6 +669,48 @@ final class CaptureStore {
             for target in targets { try target.export(bundle: bundle) }
             return folder
         }.value
+    }
+
+    /// The shutter was pressed: the app's cue plays only if the camera stack makes no shutter sound of its own.
+    func shutterPressed() {
+        if ShutterCuePolicy.playsAppCue(systemPlaysShutterSound: CameraController.systemPlaysShutterSound) { sounds.play(.shutter) }
+    }
+
+    /// Writes the derived material as a .pbrmaterial bundle in a temporary folder, for Make Variant, Large Tile and
+    /// Layer (they read bundles and write new ones).
+    func stageBundle() async throws -> URL {
+        guard let source, let derived, hasExportableMaps else {
+            throw CaptureError.derivationFailed("Inputs changed; derive again first")
+        }
+        let label = trimmedLabel.isEmpty ? "material" : trimmedLabel
+        let category = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        let identity = MaterialBundleWriter.Identity(label: label, category: category.isEmpty ? "uncategorized" : category,
+                                                     origin: source.origin, captureMode: source.captureMode(for: crop))
+        let slug = Self.exportSlug(label)
+        return try await Task.detached(priority: .userInitiated) {
+            let folder = FileManager.default.temporaryDirectory.appending(path: "material-stage-\(UUID().uuidString)", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return try MaterialBundleWriter.write(derived, identity: identity, into: folder, name: slug)
+        }.value
+    }
+
+    /// Runs a material operation from a staged bundle into a new folder to save or share; returns that folder.
+    func compose(suffix: String, from staged: URL, _ write: @escaping @Sendable (_ output: URL) throws -> Void) async throws -> URL {
+        let stem = staged.deletingPathExtension().lastPathComponent
+        do {
+            let folder = try await Task.detached(priority: .userInitiated) { () throws -> URL in
+                let folder = FileManager.default.temporaryDirectory.appending(path: "material-compose-\(UUID().uuidString)", directoryHint: .isDirectory)
+                    .appending(path: "\(stem) \(suffix)", directoryHint: .isDirectory)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try write(folder.appending(path: "\(stem) \(suffix).pbrmaterial", directoryHint: .isDirectory))
+                return folder
+            }.value
+            sounds.play(.exportComplete)
+            return folder
+        } catch {
+            sounds.play(.error)
+            throw error
+        }
     }
 
     /// A USDZ of the full-resolution maps for AR Quick Look (written to a temporary folder).

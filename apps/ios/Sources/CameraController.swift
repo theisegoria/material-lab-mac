@@ -231,6 +231,10 @@ final class CameraController: NSObject, AVCapturePhotoCaptureDelegate, AVCapture
 
     /// Flash/no-flash albedo: an ambient photo, then a flash photo, combined by FlashPairAlbedo. The ambient photo is
     /// kept as the fallback; if the pair cannot be used, the ambient photo is delivered alone with a note.
+    /// Every capture path uses AVCapturePhotoOutput without isShutterSoundSuppressionEnabled, so the system plays its
+    /// own shutter sound (it cannot be suppressed in some regions anyway). The app's shutter cue must not double it.
+    static let systemPlaysShutterSound = true
+
     func captureFlashPair() {
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
@@ -258,7 +262,7 @@ final class CameraController: NSObject, AVCapturePhotoCaptureDelegate, AVCapture
     /// One JPEG photo with the given flash mode (used by the flash pair).
     private func takePhoto(flash: AVCaptureDevice.FlashMode) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
-            queue.async {
+            queue.async { [self] in
                 guard self.session.isRunning else { continuation.resume(throwing: CaptureError.cameraNotReady); return }
                 let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
                 settings.maxPhotoDimensions = self.photoOutput.maxPhotoDimensions

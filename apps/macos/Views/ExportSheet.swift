@@ -1,3 +1,4 @@
+import MaterialLabKit
 import SwiftUI
 
 /// Chooses the engine and interchange formats written beside the .pbrmaterial bundle, then exports.
@@ -20,6 +21,22 @@ struct ExportSheet: View {
             .padding(.bottom, 12)
 
             Form {
+                Section {
+                    Picker("Size", selection: $store.exportSize) {
+                        ForEach(MaterialLabStore.exportSizes, id: \.self) { size in
+                            Text(size >= 1024 ? "\(size / 1024)K" : "\(size)").tag(size)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("export-size")
+                } header: {
+                    Text("Map size")
+                } footer: {
+                    Text(sizeNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
                 ForEach(ExportTarget.Group.allCases, id: \.self) { group in
                     Section(group.title) {
                         ForEach(ExportTarget.all.filter { $0.group == group }) { target in
@@ -60,7 +77,17 @@ struct ExportSheet: View {
             }
             .padding(20)
         }
-        .frame(width: 520, height: 620)
+        .frame(width: 520, height: 680)
+    }
+
+    /// What the chosen size means: the pixels, a re-derivation, and the memory an 8K derivation needs.
+    private var sizeNote: String {
+        let size = store.exportSize
+        let pixels = String(localized: "\(size) × \(size) px.")
+        if size == MaterialEngine.defaultSize { return pixels + " " + String(localized: "The maps you see are exported as they are.") }
+        let rederive = String(localized: "The material is derived again at this size with the same recipe; a smaller source is enlarged.")
+        if size >= 8192 { return pixels + " " + rederive + " " + String(localized: "Needs about 5 GB of memory; export one material at a time.") }
+        return pixels + " " + rederive
     }
 
     private var exportTitle: String {

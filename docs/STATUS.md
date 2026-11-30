@@ -33,6 +33,25 @@ Material Lab is a standalone, general-purpose local tool. Its C++23 derivation c
 | Upgrade roadmap, 2026-10-07 | **Phase B:** onboarding and TipKit (Mac), capture coach (iPhone), Basic/Advanced inspector with per-value reset and modified marks, loupe/histogram/pinned-version compare, 3D lighting environments, tiling and AR Quick Look, .pbrmaterial document type, Finder Quick Look thumbnails (extension verified through QLThumbnailGenerator), Open in New Window, English and Japanese localization (both apps fully translated). **Phase C:** Batch Queue window (harness: one success, one reported failure), the Derive PBR Material App Intent in both apps (Mac run through the harness; iPhone unit test), ProRAW capture option (build-verified only). **Builds:** both apps are XcodeGen Xcode projects in `Material Lab.xcworkspace`; the CMake Mac build remains as `mac-cmake`. **CLI 1.1.0** published (presets, 11 formats, authored maps). 32 iOS unit tests pass. |
 | Core 1.6.0 and CLI 1.5.0 (2026-11-23) | Learned amplitude, baked-lighting removal, detail evenness and quadratic GTAO sampling; nine industrial presets; folder recipes (`material-lab.json`, sidecars); data maps read without colour conversion; `--version` names the commit and learned model; `scripts/install_cli.sh`. Core, CLI and MCP tests pass (new cases for each). Measured on six 2048² generated industrial colour maps with saved learned guides (docs/DERIVATION.md, "What changed from 1.5.0"). Not done: Mac and iOS app builds and their tests, a Homebrew formula update, a release. |
 
+## MaterialLabKit, 4K memory and the apps' second pass (2026-12-01; unreleased)
+
+- **Memory, outputs bit-identical.** The core allocates each finished map only when it is written and releases
+  float intermediates as soon as they are consumed; the PNG encoder streams rows through deflate; the CLI drops the
+  decoded source once derived. Peak memory footprint (stone preset, bent normals, metalness): 1K 215 → 90 MB, 2K
+  849 → 299 MB, 4K 2827 → 1212 MB (guided 4K 3173 → 1290 MB). All 72 output files of six runs are byte-identical to
+  the previous build; core, CLI and MCP tests pass. An 8192 derivation was not run (expect about 5 GB now).
+- **MaterialLabKit** (`Package.swift` at the root, `MaterialLabKit/README.md`): the core, an async Swift bridge with
+  progress and cancellation, the recipe and document model, layers/variants/large tiles with live previews, and
+  shared SwiftUI views (recipe inspector, map strip, 3D preview, derive button, operation sheets), plus
+  `MaterialLabSounds` for UI cues. 17 package tests pass.
+- **Mac app** on the kit: export at 1K/2K/4K/8K, Make Variant, Large Tile and Layer Materials, UI sounds and a
+  Sounds settings tab. Debug build succeeds; the app was not run.
+- **iPhone app** on the kit's core: Variant, Large Tile (up to 4096) and Layer, UI sounds (the system shutter sound
+  is never doubled). 50 unit tests run, 4 skipped, 0 failures on an iOS 27.0 simulator. A new test shows the iPhone
+  and Mac 3D previews displace the same edge for the height map's top rows.
+- New C API in `PBRLabExport.h`: `PBRLabLoadBundleMaps`, `PBRLabBundleMapsGet`, `PBRLabBundleMapsRecipe`,
+  `PBRLabFreeBundleMaps`, `PBRLabLayerBundleWeights`. The derivation and `PBRLabVersion` are unchanged.
+
 ## LiDAR depth: averaging, measured form and measured tile size (2026-11-16, iPhone; unreleased)
 
 - **Averaging and confidence.** `DepthStack` averages the LiDAR frames streamed in the second before the shutter, drops frames from before the phone settled, and turns scattered pixels into holes. The result is stored beside the capture.

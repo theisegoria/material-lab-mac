@@ -4,13 +4,13 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-enum MaterialBundleError: LocalizedError {
+public enum MaterialBundleError: LocalizedError {
     case tooLarge
     case invalidCapture(String)
     case duplicateCapture
     case exportFailed(String)
 
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
         case .tooLarge: "The capture bundle exceeds the 64 MiB local transfer limit."
         case .invalidCapture(let reason): "Invalid capture bundle: \(reason)"
@@ -20,18 +20,18 @@ enum MaterialBundleError: LocalizedError {
     }
 }
 
-struct CaptureInspection: Sendable {
-    let captureID: UUID
-    let semanticLabel: String
-    let category: String
-    let sourcePNG: Data
-    let sanitizedEnvelope: Data
+public struct CaptureInspection: Sendable {
+    public let captureID: UUID
+    public let semanticLabel: String
+    public let category: String
+    public let sourcePNG: Data
+    public let sanitizedEnvelope: Data
 }
 
-enum MaterialBundle {
-    static let maximumCaptureBytes = 64 * 1024 * 1024
+public enum MaterialBundle {
+    public static let maximumCaptureBytes = 64 * 1024 * 1024
 
-    static func inspectCapture(_ data: Data) throws -> CaptureInspection {
+    public static func inspectCapture(_ data: Data) throws -> CaptureInspection {
         guard !data.isEmpty, data.count <= maximumCaptureBytes else {
             throw MaterialBundleError.tooLarge
         }
@@ -117,55 +117,8 @@ enum MaterialBundle {
         )
     }
 
-    /// Validates and imports a capture file (Files/AirDrop path).
-    static func importCapture(_ data: Data) throws -> MaterialSource {
-        let inspection = try inspectCapture(data)
-        guard !MaterialLibrary.inboxContains(inspection.captureID) else {
-            throw MaterialBundleError.duplicateCapture
-        }
-        return try importInspected(inspection)
-    }
-
-    /// Writes an already-inspected capture to the inbox. The envelope and source image are
-    /// staged in one hidden directory which is renamed into place in a single move, so an
-    /// interrupted import never leaves a partially written inbox entry.
-    static func importInspected(_ inspection: CaptureInspection) throws -> MaterialSource {
-        try MaterialLibrary.prepareDirectories()
-        let fm = FileManager.default
-        let id = inspection.captureID.uuidString.lowercased()
-        guard !MaterialLibrary.inboxContains(inspection.captureID) else {
-            throw MaterialBundleError.duplicateCapture
-        }
-        let final = MaterialLibrary.inbox.appendingPathComponent(id, isDirectory: true)
-        let temp = MaterialLibrary.inbox.appendingPathComponent(
-            "\(MaterialLibrary.stagingPrefix)\(UUID().uuidString.lowercased())", isDirectory: true
-        )
-        try fm.createDirectory(at: temp, withIntermediateDirectories: false)
-        defer { try? fm.removeItem(at: temp) }
-        try inspection.sanitizedEnvelope.write(
-            to: temp.appendingPathComponent(MaterialLibrary.inboxEnvelopeName), options: .atomic
-        )
-        try inspection.sourcePNG.write(
-            to: temp.appendingPathComponent(MaterialLibrary.inboxImageName), options: .atomic
-        )
-        do {
-            try fm.moveItem(at: temp, to: final)
-        } catch {
-            if fm.fileExists(atPath: final.path) { throw MaterialBundleError.duplicateCapture }
-            throw error
-        }
-        return MaterialSource(
-            id: "capture:\(id)",
-            url: final.appendingPathComponent(MaterialLibrary.inboxImageName),
-            semanticLabel: inspection.semanticLabel,
-            category: inspection.category, origin: .cameraInbox,
-            reviewStatus: "capture estimate",
-            originalEnvelopeURL: final.appendingPathComponent(MaterialLibrary.inboxEnvelopeName)
-        )
-    }
-
     /// 1.1.0 recipe fields with their accepted ranges (camelCase, as written by Material Capture).
-    static let recipeFields110: [(key: String, range: ClosedRange<Double>)] = [
+    public static let recipeFields110: [(key: String, range: ClosedRange<Double>)] = [
         ("normalStrength", 0...16), ("aoStrength", 0...4),
         ("albedoEqualize", 0...1), ("seamlessBlend", 0...0.45)
     ]
@@ -220,7 +173,7 @@ enum MaterialBundle {
     /// A .pbrmaterial bundle opened for review and re-derivation: its albedo becomes the source and its manifest
     /// recipe the starting recipe. The albedo is already conditioned (delit, made tileable or repaired), so those
     /// steps are switched off to avoid applying them twice.
-    static func openMaterialBundle(_ bundle: URL) throws -> (source: MaterialSource, recipe: MaterialRecipe) {
+    public static func openMaterialBundle(_ bundle: URL) throws -> (source: MaterialSource, recipe: MaterialRecipe) {
         let manifestURL = bundle.appendingPathComponent("manifest.json")
         guard let data = try? Data(contentsOf: manifestURL),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -268,7 +221,7 @@ enum MaterialBundle {
     }
 
     /// Reads the capture recipe back into an editable Mac recipe (absent 1.1.0 fields use defaults).
-    static func recipe(fromCaptureEnvelope url: URL) -> MaterialRecipe? {
+    public static func recipe(fromCaptureEnvelope url: URL) -> MaterialRecipe? {
         guard let data = try? Data(contentsOf: url),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let raw = object["recipe"] as? [String: Any],
@@ -399,7 +352,7 @@ enum MaterialBundle {
         return (image.width, image.height, image.bitsPerComponent)
     }
 
-    static func export(_ material: DerivedMaterial, into folder: URL) throws -> URL {
+    public static func export(_ material: DerivedMaterial, into folder: URL) throws -> URL {
         let fm = FileManager.default
         let name = exportSlug(material.source.semanticLabel)
         let suffix = String(UUID().uuidString.prefix(8)).lowercased()
@@ -552,7 +505,7 @@ enum MaterialBundle {
         return final
     }
 
-    static func writePNG(_ map: MaterialMapData, to url: URL) throws {
+    public static func writePNG(_ map: MaterialMapData, to url: URL) throws {
         let provider = CGDataProvider(data: map.bytes as CFData)
         let colorSpace: CGColorSpace?
         let bitmap: CGBitmapInfo
@@ -625,7 +578,7 @@ enum MaterialBundle {
     }
 
     /// Filesystem-safe, byte-bounded bundle name derived from the semantic label.
-    static func exportSlug(_ label: String, maxBytes: Int = 80) -> String {
+    public static func exportSlug(_ label: String, maxBytes: Int = 80) -> String {
         var slug = ""
         var lastWasDash = true
         for scalar in label.lowercased().unicodeScalars {

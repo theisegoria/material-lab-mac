@@ -1,3 +1,4 @@
+import MaterialLabCore
 import Accelerate
 import CoreML
 import CoreVideo

@@ -5,6 +5,7 @@ Material Lab turns a photograph into an editable set of game-ready PBR texture m
 - **core/**: a versioned, deterministic C++23 derivation library with a stable C ABI, plus the `material-lab` CLI.
 - **apps/macos/**: the native macOS 27 Material Lab app. Import photos, tune the recipe with live re-derivation, inspect every map, relight it, spin it on a PBR sphere, tile it, and export.
 - **apps/ios/**: the native iOS 27 Material Capture app. Guided camera capture, on-device derivation, and a pinned local link to the Mac.
+- **MaterialLabKit/** (`Package.swift` at the root): a Swift package with the core, an async Swift bridge, the recipe and document model and reusable SwiftUI views, for any macOS 27 or iOS 27 app. Both apps build on it; see [MaterialLabKit/README.md](MaterialLabKit/README.md).
 - **scripts/**: model conversion, an offline pre-upscale adapter, and release packaging.
 
 An RGB photo does not uniquely determine height, normal, occlusion, or roughness. Everything Material Lab derives is an estimate, with its recipe and provenance recorded next to it. Roughness starts from an artist-selected prior; metalness is exported only when you assign it.
@@ -37,6 +38,7 @@ too; build it from source as shown below.
 Requirements: Xcode 27, an Apple Silicon Mac, CMake and Ninja. XcodeGen regenerates the iOS project after editing `project.yml`.
 
     ./scripts/build_and_run.sh cli        # builds the CLI and runs the core and CLI tests
+    ./scripts/build_and_run.sh kit        # builds MaterialLabKit and runs its tests
     ./scripts/build_and_run.sh mac        # builds and opens build/macos/MaterialLab.app
     ./scripts/build_and_run.sh ios-sim    # builds the iOS app for the simulator, unsigned
     ./scripts/install_cli.sh              # builds the CLI and installs it, its man page and completions to ~/.local

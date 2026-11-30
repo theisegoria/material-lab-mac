@@ -1,3 +1,4 @@
+import MaterialLabKit
 import AppIntents
 import AppKit
 import ScreenCaptureKit
@@ -82,7 +83,7 @@ enum SnapshotHarness {
         }
         await waitForDerivation(store)
         if let photoPath = environment["MATERIAL_LAB_SNAPSHOT_INTENT_PHOTO"] {
-            var intent = DeriveMaterialIntent()
+            let intent = DeriveMaterialIntent()
             intent.photo = IntentFile(fileURL: URL(fileURLWithPath: photoPath))
             intent.material = LibraryPreset.named("cobblestone").map(MaterialPresetEntity.init)
             intent.formats = ExportTarget.named(["glb", "usdz"]).map(ExportFormatEntity.init)
@@ -183,12 +184,12 @@ enum SnapshotHarness {
                 // so also render them standalone for inspection.
                 UserDefaults.standard.set(false, forKey: "materialLab.inspectorAdvanced")
                 await renderStandalone(
-                    RecipeInspector(store: store, source: source), size: NSSize(width: 340, height: 1500),
+                    SourceRecipeInspector(store: store, source: source), size: NSSize(width: 340, height: 1500),
                     appearance: appearance,
                     to: directory.appendingPathComponent("\(prefix)-inspector-\(appearanceName).png"))
                 UserDefaults.standard.set(true, forKey: "materialLab.inspectorAdvanced")
                 await renderStandalone(
-                    RecipeInspector(store: store, source: source), size: NSSize(width: 340, height: 1900),
+                    SourceRecipeInspector(store: store, source: source), size: NSSize(width: 340, height: 1900),
                     appearance: appearance,
                     to: directory.appendingPathComponent("\(prefix)-inspector-advanced-\(appearanceName).png"))
                 UserDefaults.standard.set(false, forKey: "materialLab.inspectorAdvanced")
@@ -247,7 +248,7 @@ enum SnapshotHarness {
         let ok = store.recipe.heightStrength == 0.31 && onDisk?.recipe.heightStrength == 0.31
         print("preset-check:", ok ? "PASS" : "FAIL", "applied", store.recipe.heightStrength, "on disk", onDisk?.recipe.heightStrength ?? -1)
         if let directory = environment["MATERIAL_LAB_SNAPSHOT_DIR"], let source = store.selectedSource {
-            await renderStandalone(RecipeInspector(store: store, source: source), size: NSSize(width: 340, height: 420),
+            await renderStandalone(SourceRecipeInspector(store: store, source: source), size: NSSize(width: 340, height: 420),
                                    appearance: .aqua,
                                    to: URL(fileURLWithPath: directory).appendingPathComponent("preset-row.png"))
         }
@@ -311,7 +312,7 @@ enum SnapshotHarness {
             await renderStandalone(ContentView(store: store), size: NSSize(width: 1440, height: 900),
                                    appearance: .aqua, to: file("window-tile-\(name)"), settle: 1.5)
             if name == "cut", let source = store.selectedSource {
-                await renderStandalone(RecipeInspector(store: store, source: source), size: NSSize(width: 340, height: 1500),
+                await renderStandalone(SourceRecipeInspector(store: store, source: source), size: NSSize(width: 340, height: 1500),
                                        appearance: .aqua, to: file("inspector"))
             }
         }
@@ -344,7 +345,7 @@ enum SnapshotHarness {
         store.learned.deactivateForSnapshot()
         store.recipe.guideNormalWeight = 0
         if let source = store.selectedSource {
-            await renderStandalone(RecipeInspector(store: store, source: source), size: NSSize(width: 340, height: 1500),
+            await renderStandalone(SourceRecipeInspector(store: store, source: source), size: NSSize(width: 340, height: 1500),
                                    appearance: .aqua, to: file("inspector-uninstalled"))
         }
         await store.learned.install(from: URL(fileURLWithPath: modelPath))
@@ -362,7 +363,7 @@ enum SnapshotHarness {
             if weight > 0, let source = store.selectedSource {
                 // Catch the inspector while inference runs (first use for this source).
                 try? await Task.sleep(for: .milliseconds(60))
-                await renderStandalone(RecipeInspector(store: store, source: source), size: NSSize(width: 340, height: 700),
+                await renderStandalone(SourceRecipeInspector(store: store, source: source), size: NSSize(width: 340, height: 700),
                                        appearance: .aqua, to: file("inspector-running"), settle: 0.05)
             }
             await waitForDerivation(store)
@@ -395,7 +396,7 @@ enum SnapshotHarness {
                 store.canvasMode = .map
                 if let source = store.selectedSource {
                     for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-                        await renderStandalone(RecipeInspector(store: store, source: source), size: NSSize(width: 340, height: 1500),
+                        await renderStandalone(SourceRecipeInspector(store: store, source: source), size: NSSize(width: 340, height: 1500),
                                                appearance: appearance, to: file("inspector-\(name)"))
                     }
                 }

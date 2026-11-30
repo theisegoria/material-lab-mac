@@ -147,9 +147,9 @@ struct StoredMap {
 // One sliding-window box pass per axis; exact for any radius, including radius >= size. The vertical
 // pass walks rows with per-column running sums so memory access stays sequential. Columns and rows
 // are summed in a fixed order, so threaded results are identical to a serial run.
-std::vector<float> boxBlur(const std::vector<float> &src, int width, int height, int radius, bool tiled) {
-    if (radius <= 0) return src;
-    std::vector<float> horizontal(src.size()), output(src.size());
+// One box pass: horizontal src -> horizontal, then vertical horizontal -> output. `output` may be `src` (the
+// horizontal pass has consumed it by then), so smoothBlur runs its three passes in two buffers.
+void boxPass(const float *src, float *horizontal, float *output, int width, int height, int radius, bool tiled) {
     const float divisor = 1.0f / static_cast<float>(2 * radius + 1);
     parallelRows(height, [&](int y0, int y1) {
         for (int y = y0; y < y1; ++y) {
@@ -185,17 +185,29 @@ std::vector<float> boxBlur(const std::vector<float> &src, int width, int height,
             }
         }
     }, nullptr, nullptr, 0, 0);
-    return output;
 }
 // Three box passes approximate a Gaussian with the same variance as a single box of `radius`, which
-// removes the ringing and square artifacts a single box band-pass leaves in pseudo-height.
+// removes the ringing and square artifacts a single box band-pass leaves in pseudo-height. Memory: the
+// passes ping-pong between the output and one scratch buffer; an rvalue source is reused as the output.
+int smoothPassRadius(int radius) {
+    return std::max(1, static_cast<int>(std::lround(static_cast<float>(radius) / std::numbers::sqrt3_v<float>)));
+}
+std::vector<float> smoothBlur(std::vector<float> &&src, int width, int height, int radius, bool tiled) {
+    if (radius <= 0) return std::move(src);
+    const int pass = smoothPassRadius(radius);
+    std::vector<float> scratch(src.size());
+    for (int k = 0; k < 3; ++k) boxPass(src.data(), scratch.data(), src.data(), width, height, pass, tiled);
+    return std::move(src);
+}
 std::vector<float> smoothBlur(const std::vector<float> &src, int width, int height, int radius, bool tiled) {
     if (radius <= 0) return src;
-    int pass = std::max(1, static_cast<int>(std::lround(static_cast<float>(radius) / std::numbers::sqrt3_v<float>)));
-    auto out = boxBlur(src, width, height, pass, tiled);
-    out = boxBlur(out, width, height, pass, tiled);
-    return boxBlur(out, width, height, pass, tiled);
+    const int pass = smoothPassRadius(radius);
+    std::vector<float> out(src.size()), scratch(src.size());
+    boxPass(src.data(), scratch.data(), out.data(), width, height, pass, tiled);
+    for (int k = 1; k < 3; ++k) boxPass(out.data(), scratch.data(), out.data(), width, height, pass, tiled);
+    return out;
 }
+void release(std::vector<float> &v) { std::vector<float>().swap(v); }
 void putGray(std::vector<uint8_t> &target, size_t i, float value) {
     auto v = byte(value);
     target[i * 4] = v; target[i * 4 + 1] = v; target[i * 4 + 2] = v; target[i * 4 + 3] = 255;
@@ -489,6 +501,8 @@ std::vector<float> guideHeight(const PBRLabInput *input, int width, int height, 
     }
     mean /= static_cast<double>(count);
     for (auto &d : divergence) d -= static_cast<float>(mean);
+    release(gx);
+    release(gy);
     PoissonSolver solver(tiled);
     return solver.solve(divergence, width, height, 10);
 }
@@ -918,16 +932,23 @@ std::vector<float> bakedShading(const std::vector<float> &logLum, const std::vec
         for (size_t i = 0; i < count; ++i) fine[i] -= coarse[i];
         return fine;
     };
-    const auto smooth = smoothBlur(learned, width, height, lo, tiled);
     std::vector<float> gx(count), gy(count), g2(count);
-    for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
-        auto H = [&](int xx, int yy) { return smooth[at(border(xx, width, tiled), border(yy, height, tiled), width)]; };
-        const size_t i = at(x, y, width);
-        gx[i] = .5f * (H(x + 1, y) - H(x - 1, y));
-        gy[i] = .5f * (H(x, y + 1) - H(x, y - 1));
-        g2[i] = gx[i] * gx[i] + gy[i] * gy[i];
+    {
+        const auto smooth = smoothBlur(learned, width, height, lo, tiled);
+        for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
+            auto H = [&](int xx, int yy) { return smooth[at(border(xx, width, tiled), border(yy, height, tiled), width)]; };
+            const size_t i = at(x, y, width);
+            gx[i] = .5f * (H(x + 1, y) - H(x - 1, y));
+            gy[i] = .5f * (H(x, y + 1) - H(x, y - 1));
+            g2[i] = gx[i] * gx[i] + gy[i] * gy[i];
+        }
     }
-    const std::array<std::vector<float>, 4> features{band(learned), band(gx), band(gy), band(g2)};
+    // Each slope feature is released once banded (memory only; the bands are unchanged).
+    std::array<std::vector<float>, 4> features;
+    features[0] = band(learned);
+    features[1] = band(gx); release(gx);
+    features[2] = band(gy); release(gy);
+    features[3] = band(g2); release(g2);
     const auto target = band(logLum);
     double total = 0;
     for (float t : target) total += static_cast<double>(t) * t;
@@ -1038,23 +1059,9 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
             result->present[kind] = true;
             return m.data;
         };
+        // Memory: only the albedo exists up front; every other map is allocated just before it is written, so the
+        // float intermediates of the relief and roughness stages never coexist with the finished maps.
         auto &albedo = addRGBA(PBRLabMapAlbedo, PBRLabPixelFormatRGBA8SRGB);
-        auto &normal = addRGBA(PBRLabMapNormal, PBRLabPixelFormatRGBA8Linear);
-        auto &roughness = addRGBA(PBRLabMapRoughness, PBRLabPixelFormatRGBA8Linear);
-        auto &ao = addRGBA(PBRLabMapAO, PBRLabPixelFormatRGBA8Linear);
-        auto &cavity = addRGBA(PBRLabMapCavity, PBRLabPixelFormatRGBA8Linear);
-        auto &convexity = addRGBA(PBRLabMapConvexity, PBRLabPixelFormatRGBA8Linear);
-        auto &slope = addRGBA(PBRLabMapSlope, PBRLabPixelFormatRGBA8Linear);
-        auto &edge = addRGBA(PBRLabMapEdge, PBRLabPixelFormatRGBA8Linear);
-        std::vector<uint8_t> *bent = recipe->bent_normal_enabled
-            ? &addRGBA(PBRLabMapBentNormal, PBRLabPixelFormatRGBA8Linear) : nullptr;
-        std::vector<uint8_t> *orm = recipe->assigned_metalness_enabled
-            ? &addRGBA(PBRLabMapORM, PBRLabPixelFormatRGBA8Linear) : nullptr;
-        auto &heightMap = result->maps[PBRLabMapHeight];
-        heightMap.format = PBRLabPixelFormatR16UNormLE;
-        heightMap.rowBytes = static_cast<size_t>(width) * 2;
-        heightMap.data.resize(count * 2);
-        result->present[PBRLabMapHeight] = true;
 
         std::array<float, 256> lut{};
         for (unsigned i = 0; i < 256; ++i) lut[i] = linear(static_cast<uint8_t>(i));
@@ -1121,7 +1128,7 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                     for (size_t i = 0; i < count; ++i) { energy[i] = high[i] * high[i]; total += energy[i]; }
                     const float global = static_cast<float>(std::sqrt(total / static_cast<double>(count)));
                     if (global > 1e-6f) {
-                        energy = smoothBlur(energy, width, height, radius(kDetailEvennessWindow), tiled);
+                        energy = smoothBlur(std::move(energy), width, height, radius(kDetailEvennessWindow), tiled);
                         for (size_t i = 0; i < count; ++i) {
                             const float local = std::sqrt(std::max(energy[i], 0.0f));
                             const float ratio = global / std::max(local, global / kDetailEvennessMaxGain);
@@ -1129,9 +1136,9 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                         }
                     }
                 }
-                signal.resize(count);
                 for (size_t i = 0; i < count; ++i)
-                    signal[i] = presetSignal(recipe->preset, high[i], small[i] - medium[i], medium[i] - large[i]);
+                    high[i] = presetSignal(recipe->preset, high[i], small[i] - medium[i], medium[i] - large[i]);
+                signal = std::move(high);
                 signalRms = rmsSlope(signal, width, height, tiled);
             }
             // Relief amplitude is an explicit prior: the preset's target rms surface slope, scaled by height_strength.
@@ -1158,31 +1165,33 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                 const bool measured = input->guide_normals_measured != 0;
                 const int formRadius = std::max(4, static_cast<int>(std::lround(static_cast<float>(width) *
                                                                                  (measured ? kMeasuredFormCutFraction : kFormCutFraction))));
-                auto lowest = smoothBlur(learned, width, height, formRadius, tiled);
-                std::vector<float> band(count);
-                for (size_t i = 0; i < count; ++i) band[i] = learned[i] - lowest[i];
+                std::vector<float> band = smoothBlur(learned, width, height, formRadius, tiled);
+                for (size_t i = 0; i < count; ++i) band[i] = learned[i] - band[i];
                 // 1.6.0 (learned amplitude): the form is the whole learned band, sharp walls included, and the photo
                 // supplies only the detail finer than sigma 1.5 px.
                 const bool learnedAmplitude = recipe->learned_form_amplitude > 0 && !measured;
                 const int crossover = radius(learnedAmplitude ? kLearnedCrossoverPixels : kCrossoverPixels);
                 if (hasSignal) {
-                    auto form = learnedAmplitude ? band : smoothBlur(band, width, height, crossover, tiled);
+                    auto form = learnedAmplitude ? std::move(band) : smoothBlur(band, width, height, crossover, tiled);
+                    release(band);
                     const double formRms = rmsSlope(form, width, height, tiled);
                     // The learned field orients the fine detail: correlate both in a band the estimator resolves.
                     auto learnedFine = smoothBlur(learned, width, height, radius(kCorrelationLow), tiled);
-                    auto learnedCoarse = smoothBlur(learned, width, height, radius(kCorrelationHigh), tiled);
+                    auto learnedCoarse = smoothBlur(std::move(learned), width, height, radius(kCorrelationHigh), tiled);
+                    for (size_t i = 0; i < count; ++i) learnedFine[i] -= learnedCoarse[i];
+                    release(learnedCoarse);
                     auto signalFine = smoothBlur(signal, width, height, radius(kCorrelationLow), tiled);
                     auto signalCoarse = smoothBlur(signal, width, height, radius(kCorrelationHigh), tiled);
                     double sab = 0, saa = 0, sbb = 0;
                     for (size_t i = 0; i < count; ++i) {
-                        double la = learnedFine[i] - learnedCoarse[i], sb = signalFine[i] - signalCoarse[i];
+                        double la = learnedFine[i], sb = signalFine[i] - signalCoarse[i];
                         sab += la * sb; saa += la * la; sbb += sb * sb;
                     }
+                    release(learnedFine); release(signalFine); release(signalCoarse);
                     const double correlation = saa > 0 && sbb > 0 ? sab / std::sqrt(saa * sbb) : 0.0;
                     const float detailSign = std::abs(correlation) >= kPolarityConfidence ? (correlation < 0 ? -1.0f : 1.0f) : 1.0f;
-                    auto signalLow = smoothBlur(signal, width, height, crossover, tiled);
-                    std::vector<float> detail(count);
-                    for (size_t i = 0; i < count; ++i) detail[i] = signal[i] - signalLow[i];
+                    std::vector<float> detail = smoothBlur(signal, width, height, crossover, tiled);
+                    for (size_t i = 0; i < count; ++i) detail[i] = signal[i] - detail[i];
                     const double detailRms = rmsSlope(detail, width, height, tiled);
                     info.learned_form_rms_slope = static_cast<float>(formRms);
                     // Learned form earns its share of the slope energy by its own amplitude: an estimator that sees
@@ -1227,7 +1236,7 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                     const double fusedSlope = std::sqrt(formSlope * formSlope + detailSlope * detailSlope);
                     const float formGain = formRms > 1e-9 ? static_cast<float>(formSlope / formRms) : 0.0f;
                     const float detailGain = detailRms > 1e-9 ? static_cast<float>(detailSlope / detailRms) * detailSign : 0.0f;
-                    std::vector<float> mixed(count);
+                    auto &mixed = geometry; // Mixed in place: the geometry is still all zero here.
                     for (size_t i = 0; i < count; ++i)
                         mixed[i] = (1.0f - guideWeight) * heuristicScale * target * signal[i] +
                                    guideWeight * polarity * (formGain * form[i] + detailGain * detail[i]);
@@ -1347,15 +1356,33 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
 
         // Export: authored height keeps its bytes. Estimated geometry uses the full 16-bit range (lowest point 0,
         // highest 1); the manifest records the depth that range spans, in tile widths.
-        std::vector<float> heights(count);
+        auto &heightMap = result->maps[PBRLabMapHeight];
+        heightMap.format = PBRLabPixelFormatR16UNormLE;
+        heightMap.rowBytes = static_cast<size_t>(width) * 2;
+        heightMap.data.resize(count * 2);
+        result->present[PBRLabMapHeight] = true;
         float lowest = std::numeric_limits<float>::max(), highest = std::numeric_limits<float>::lowest();
         for (float g : geometry) { lowest = std::min(lowest, g); highest = std::max(highest, g); }
+        // The exported height of pixel i before quantisation (the seam metrics below read it); set per branch.
+        float low = lowest, high = highest, tail = 0, span = 0;
+        bool relief = false;
+        auto heightAt = [&](size_t i) -> float {
+            if (input->height_override_r16) {
+                const int x = static_cast<int>(i % static_cast<size_t>(width)), y = static_cast<int>(i / static_cast<size_t>(width));
+                const uint8_t *row = input->height_override_r16 + static_cast<size_t>(y) * input->height_override_row_bytes;
+                return static_cast<float>(static_cast<uint16_t>(row[x * 2] | (row[x * 2 + 1] << 8))) / 65535.0f;
+            }
+            const float g = geometry[i];
+            if (!relief) return .5f;
+            if (g < low) return tail * (g - lowest) / (low - lowest);
+            if (g > high) return 1 - tail + tail * (g - high) / (highest - high);
+            return tail + (1 - 2 * tail) * (g - low) / span;
+        };
         if (input->height_override_r16) {
             for (int y = 0; y < height; ++y) {
                 const uint8_t *row = input->height_override_r16 + static_cast<size_t>(y) * input->height_override_row_bytes;
                 for (int x = 0; x < width; ++x) {
                     size_t i = at(x, y, width);
-                    heights[i] = static_cast<float>(static_cast<uint16_t>(row[x * 2] | (row[x * 2 + 1] << 8))) / 65535.0f;
                     heightMap.data[i * 2] = row[x * 2];
                     heightMap.data[i * 2 + 1] = row[x * 2 + 1];
                 }
@@ -1366,7 +1393,6 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
             // The 0.5..99.5 % geometry range maps linearly onto all but kRobustHeightTail of each end; the outliers are
             // compressed (still monotonic, never clamped into plateaus) into those ends. The recorded span is the
             // linear bulk's depth per unit height.
-            float low = lowest, high = highest, tail = 0;
             if (count >= 4096 && highest - lowest > 1e-6f) {
                 std::vector<float> sorted(geometry);
                 const size_t k0 = static_cast<size_t>(kRobustHeightQuantile * static_cast<float>(count - 1));
@@ -1379,15 +1405,10 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                     low = q0; high = q1; tail = kRobustHeightTail;
                 }
             }
-            const float span = high - low;
-            const bool relief = span > 1e-6f;
+            span = high - low;
+            relief = span > 1e-6f;
             for (size_t i = 0; i < count; ++i) {
-                const float g = geometry[i];
-                if (!relief) heights[i] = .5f;
-                else if (g < low) heights[i] = tail * (g - lowest) / (low - lowest);
-                else if (g > high) heights[i] = 1 - tail + tail * (g - high) / (highest - high);
-                else heights[i] = tail + (1 - 2 * tail) * (g - low) / span;
-                uint16_t q = static_cast<uint16_t>(std::lround(clamp01(heights[i]) * 65535.0f));
+                uint16_t q = static_cast<uint16_t>(std::lround(clamp01(heightAt(i)) * 65535.0f));
                 heightMap.data[i * 2] = static_cast<uint8_t>(q & 255);
                 heightMap.data[i * 2 + 1] = static_cast<uint8_t>(q >> 8);
             }
@@ -1396,11 +1417,13 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
         info.rms_slope = static_cast<float>(rmsSlope(geometry, width, height, tiled));
 
         // Curvature at two scales (fine grain and the size of a small pit), in reference pixels of depth.
-        const auto fineAverage = smoothBlur(geometry, width, height, radius(2), tiled);
-        const auto midAverage = smoothBlur(geometry, width, height, radius(8), tiled);
-        std::vector<float> curvature(count);
-        for (size_t i = 0; i < count; ++i)
-            curvature[i] = (.5f * (geometry[i] - fineAverage[i]) + .5f * (geometry[i] - midAverage[i])) / scale;
+        std::vector<float> curvature;
+        {
+            const auto fineAverage = smoothBlur(geometry, width, height, radius(2), tiled);
+            curvature = smoothBlur(geometry, width, height, radius(8), tiled); // The mid average, replaced in place.
+            for (size_t i = 0; i < count; ++i)
+                curvature[i] = (.5f * (geometry[i] - fineAverage[i]) + .5f * (geometry[i] - curvature[i])) / scale;
+        }
 
         // Roughness: a varied map around the artist's prior within the preset's physical range. Cues, each
         // standardized over the tile: concavity (crevices hold dust and weather matte; exposed convex faces are
@@ -1413,11 +1436,13 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
             auto fine = smoothBlur(logLum, width, height, radius(2), tiled);
             std::vector<float> contrast(count);
             for (size_t i = 0; i < count; ++i) { float d = logLum[i] - fine[i]; contrast[i] = d * d; }
-            contrast = smoothBlur(contrast, width, height, radius(4), tiled);
+            contrast = smoothBlur(std::move(contrast), width, height, radius(4), tiled);
             for (auto &c : contrast) c = std::sqrt(std::max(c, 0.0f));
-            auto surround = smoothBlur(logLum, width, height, radius(8), tiled);
-            std::vector<float> facet(count);
-            for (size_t i = 0; i < count; ++i) facet[i] = fine[i] - surround[i];
+            auto facet = std::move(fine); // fine - surround, in place.
+            {
+                const auto surround = smoothBlur(std::move(logLum), width, height, radius(8), tiled);
+                for (size_t i = 0; i < count; ++i) facet[i] = facet[i] - surround[i];
+            }
             auto smoothCurvature = smoothBlur(curvature, width, height, radius(2), tiled);
             auto standardize = [&](std::vector<float> &v) {
                 double sum = 0, squares = 0;
@@ -1428,18 +1453,20 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                 for (auto &x : v) x = std::clamp((x - static_cast<float>(mean)) * inverse, -2.5f, 2.5f);
             };
             standardize(contrast); standardize(facet); standardize(smoothCurvature);
-            std::vector<float> cue(count);
+            auto cue = std::move(contrast); // Formed in place.
             for (size_t i = 0; i < count; ++i)
-                cue[i] = -kRoughnessCavityWeight * smoothCurvature[i] + kRoughnessContrastWeight * contrast[i] -
+                cue[i] = -kRoughnessCavityWeight * smoothCurvature[i] + kRoughnessContrastWeight * cue[i] -
                          kRoughnessFacetWeight * facet[i];
+            release(facet); release(smoothCurvature);
             standardize(cue);
             const float amplitude = recipe->roughness_variation * kRoughnessSpread;
             for (size_t i = 0; i < count; ++i)
                 roughnessValue[i] = std::clamp(recipe->roughness_base + amplitude * cue[i], roughLo, roughHi);
+            release(cue);
             // Albedo independence (1.5.0). Relief and micro-contrast cues are read from the photograph, so dark paint
             // would otherwise always be rough. The luminance-explained part is scaled down until the correlation with
             // blurred luminance is at most roughness_albedo_limit; mean and spread are kept.
-            const auto lum = smoothBlur(luminance, width, height, radius(2), tiled);
+            const auto lum = smoothBlur(std::move(luminance), width, height, radius(2), tiled);
             auto moments = [&](const std::vector<float> &v) {
                 double sum = 0, squares = 0;
                 for (float x : v) { sum += x; squares += static_cast<double>(x) * x; }
@@ -1470,7 +1497,34 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                 }
             }
         }
+        release(logLum);
+        release(luminance);
         checkpoint(progress, context, .32f);
+
+        // The maps that depend only on curvature and roughness are written first, so those buffers are released before
+        // the AO pass (values are identical to writing them inside it).
+        auto &roughness = addRGBA(PBRLabMapRoughness, PBRLabPixelFormatRGBA8Linear);
+        auto &cavity = addRGBA(PBRLabMapCavity, PBRLabPixelFormatRGBA8Linear);
+        auto &convexity = addRGBA(PBRLabMapConvexity, PBRLabPixelFormatRGBA8Linear);
+        auto &edge = addRGBA(PBRLabMapEdge, PBRLabPixelFormatRGBA8Linear);
+        parallelRows(height, [&](int y0, int y1) {
+            for (size_t i = at(0, y0, width), end = at(0, y1, width); i < end; ++i) {
+                const float localCurvature = curvature[i];
+                putGray(cavity, i, clamp01(-localCurvature * kCavityGain));
+                putGray(convexity, i, clamp01(localCurvature * kCavityGain));
+                putGray(edge, i, clamp01(std::abs(localCurvature) * kCavityGain * 1.5f));
+                putGray(roughness, i, clamp01(roughnessValue[i]));
+            }
+        }, nullptr, nullptr, 0, 0);
+        release(curvature);
+        release(roughnessValue);
+        auto &normal = addRGBA(PBRLabMapNormal, PBRLabPixelFormatRGBA8Linear);
+        auto &ao = addRGBA(PBRLabMapAO, PBRLabPixelFormatRGBA8Linear);
+        auto &slope = addRGBA(PBRLabMapSlope, PBRLabPixelFormatRGBA8Linear);
+        std::vector<uint8_t> *bent = recipe->bent_normal_enabled
+            ? &addRGBA(PBRLabMapBentNormal, PBRLabPixelFormatRGBA8Linear) : nullptr;
+        std::vector<uint8_t> *orm = recipe->assigned_metalness_enabled
+            ? &addRGBA(PBRLabMapORM, PBRLabPixelFormatRGBA8Linear) : nullptr;
 
         const float aoRadius = recipe->ao_radius_pixels * scale;
         const auto slices = makeSlices(aoRadius);
@@ -1501,13 +1555,8 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                     float nxImage = -hx, nyImage = -hy;
                     putNormal(normal, i, nxImage, tangentYSign * nyImage, 1.0f);
 
-                    const float localCurvature = curvature[i];
                     const float gradient = std::sqrt(hx * hx + hy * hy);
-                    putGray(cavity, i, clamp01(-localCurvature * kCavityGain));
-                    putGray(convexity, i, clamp01(localCurvature * kCavityGain));
                     putGray(slope, i, clamp01(gradient * 2.0f));
-                    putGray(edge, i, clamp01(std::abs(localCurvature) * kCavityGain * 1.5f));
-                    putGray(roughness, i, clamp01(roughnessValue[i]));
 
                     // GTAO (Jimenez et al. 2016) cosine-weighted slice integral on the heightfield, viewed
                     // from +Z. The AO geometry uses its own depth scale so AO and normal response are
@@ -1625,12 +1674,12 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
 
         float heightDelta = 0, gradientDelta = 0, albedoSeam = 0;
         for (int i = 0; i < width; ++i) {
-            heightDelta += std::abs(heights[at(0, i, width)] - heights[at(width - 1, i, width)]);
-            heightDelta += std::abs(heights[at(i, 0, width)] - heights[at(i, height - 1, width)]);
-            float dxLeft = heights[at(1, i, width)] - heights[at(0, i, width)];
-            float dxRight = heights[at(width - 1, i, width)] - heights[at(width - 2, i, width)];
-            float dyTop = heights[at(i, 1, width)] - heights[at(i, 0, width)];
-            float dyBottom = heights[at(i, height - 1, width)] - heights[at(i, height - 2, width)];
+            heightDelta += std::abs(heightAt(at(0, i, width)) - heightAt(at(width - 1, i, width)));
+            heightDelta += std::abs(heightAt(at(i, 0, width)) - heightAt(at(i, height - 1, width)));
+            float dxLeft = heightAt(at(1, i, width)) - heightAt(at(0, i, width));
+            float dxRight = heightAt(at(width - 1, i, width)) - heightAt(at(width - 2, i, width));
+            float dyTop = heightAt(at(i, 1, width)) - heightAt(at(i, 0, width));
+            float dyBottom = heightAt(at(i, height - 1, width)) - heightAt(at(i, height - 2, width));
             gradientDelta += std::abs(dxLeft - dxRight) + std::abs(dyTop - dyBottom);
             auto colorDiff = [&](size_t a, size_t b) {
                 float sum = 0;
@@ -1642,8 +1691,8 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
         }
         double adjacent = 0;
         for (int y = 0; y < height; ++y) for (int x = 0; x + 1 < width; ++x)
-            adjacent += std::abs(heights[at(x + 1, y, width)] - heights[at(x, y, width)]) +
-                        std::abs(heights[at(y, x + 1, width)] - heights[at(y, x, width)]);
+            adjacent += std::abs(heightAt(at(x + 1, y, width)) - heightAt(at(x, y, width))) +
+                        std::abs(heightAt(at(y, x + 1, width)) - heightAt(at(y, x, width)));
         adjacent /= 2.0 * width * (width - 1);
         info.height_wrap_seam_ratio = adjacent > 1e-12 ? static_cast<float>(heightDelta / (2.0 * width) / adjacent) : 0.0f;
         result->info = info;

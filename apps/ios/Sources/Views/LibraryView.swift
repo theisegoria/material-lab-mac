@@ -1,3 +1,4 @@
+import MaterialLabKit
 import SwiftUI
 
 /// The material library: every saved capture, searchable, with favourites, tags, collections, smart filters and
@@ -29,6 +30,8 @@ struct LibraryView: View {
         [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 150), spacing: 14)]
     }
 
+    @State private var showSounds = false
+
     var body: some View {
         NavigationStack {
             Group {
@@ -47,6 +50,17 @@ struct LibraryView: View {
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: Text("Name, category, tag or collection"))
             .toolbar { toolbar }
+            .sheet(isPresented: $showSounds) {
+                NavigationStack {
+                    SoundSettingsForm(appName: "Material Capture")
+                        .navigationTitle("Sounds")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) { Button("Done") { showSounds = false } }
+                        }
+                }
+                .presentationDetents([.medium])
+            }
             .confirmationDialog("Delete this capture?", isPresented: Binding(
                 get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }
             ), titleVisibility: .visible, presenting: pendingDelete) { entry in
@@ -295,6 +309,8 @@ struct LibraryView: View {
                         pendingCollectionDelete = collection
                     }
                 }
+                Divider()
+                Button("Sounds…", systemImage: "speaker.wave.2") { showSounds = true }
             } label: {
                 Label("Sort and Organise", systemImage: "line.3.horizontal.decrease")
             }

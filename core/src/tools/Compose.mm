@@ -387,3 +387,51 @@ extern "C" int PBRLabLargeTileBundle(const char* bundle_dir, const PBRLabLargeTi
         mltools::largeTileBundle(bundle_dir, *params, output_dir, text(label), text(material_id));
     });
 }
+
+// Decoded bundles for interactive previews (PBRLabExport.h): the same reader the composed-bundle writers use.
+struct PBRLabBundleMaps {
+    std::unique_ptr<mltools::LoadedBundle> bundle;
+};
+
+extern "C" PBRLabBundleMaps* PBRLabLoadBundleMaps(const char* bundle_dir, char* error, size_t error_capacity) {
+    PBRLabBundleMaps* out = nullptr;
+    guardedCall(error, error_capacity, [&] {
+        if (!bundle_dir) throw std::runtime_error("a bundle folder is required");
+        auto maps = std::make_unique<PBRLabBundleMaps>();
+        maps->bundle = mltools::loadBundle(bundle_dir);
+        out = maps.release();
+    });
+    return out;
+}
+
+extern "C" const PBRLabMaterialMaps* PBRLabBundleMapsGet(const PBRLabBundleMaps* maps) {
+    return maps && maps->bundle ? &maps->bundle->maps : nullptr;
+}
+
+extern "C" PBRLabRecipe PBRLabBundleMapsRecipe(const PBRLabBundleMaps* maps) {
+    return maps && maps->bundle ? maps->bundle->recipe : PBRLabDefaultRecipe(PBRLabPresetFlat);
+}
+
+extern "C" void PBRLabFreeBundleMaps(PBRLabBundleMaps* maps) {
+    @autoreleasepool { delete maps; }
+}
+
+extern "C" int PBRLabLayerBundleWeights(const PBRLabBundleMaps* base, const PBRLabBundleMaps* top,
+                                        const PBRLabLayerParams* params, const char* mask_image_path,
+                                        uint8_t* out_r8, size_t out_row_bytes, char* error, size_t error_capacity) {
+    return guardedCall(error, error_capacity, [&] {
+        if (!PBRLabBundleMapsGet(base) || !params || !out_r8) throw std::runtime_error("base, parameters and output are required");
+        PBRLabLayerParams p = *params;
+        std::vector<uint8_t> mask;
+        if (p.mask == PBRLabLayerMaskImage) {
+            if (!mask_image_path) throw std::runtime_error("an image mask needs a mask image");
+            mask = mltools::loadMaskImage(mask_image_path, p.mask_size);
+            p.mask_r8 = mask.data();
+            p.mask_row_bytes = p.mask_size;
+        }
+        char message[512]{};
+        if (!PBRLabLayerWeights(PBRLabBundleMapsGet(base), PBRLabBundleMapsGet(top), &p, out_r8, out_row_bytes,
+                                message, sizeof(message)))
+            throw std::runtime_error(message);
+    });
+}

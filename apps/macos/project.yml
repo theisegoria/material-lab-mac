@@ -5,6 +5,10 @@ options:
   createIntermediateGroups: false
   deploymentTarget:
     macOS: '27.0'
+packages:
+  # MaterialLabKit: the core, its Swift bridge, the model and the shared views (Package.swift at the repo root).
+  MaterialLabKit:
+    path: ../..
 settings:
   base:
     SWIFT_VERSION: '5.0'
@@ -15,9 +19,6 @@ settings:
     ONLY_ACTIVE_ARCH: YES
     DEVELOPMENT_TEAM: ''
     CODE_SIGN_IDENTITY: '-'
-    HEADER_SEARCH_PATHS:
-      - $(SRCROOT)/../../core/include
-    SWIFT_OBJC_BRIDGING_HEADER: Support/MaterialLab-Bridging-Header.h
     INFOPLIST_FILE: Info.plist
     GENERATE_INFOPLIST_FILE: NO
 targets:
@@ -26,46 +27,25 @@ targets:
     platform: macOS
     sources:
       - path: App
-      - path: Models
       - path: Services
       - path: Stores
       - path: Views
-      - path: Support
       - path: ../shared
         group: Shared
       - path: Resources/AppIcon.icns
         buildPhase: resources
       - path: Resources/Localizable.xcstrings
         buildPhase: resources
-      # The derivation core is compute-bound; optimize it in every configuration, as the CMake build does.
-      - path: ../../core/src/PBRMaterialLab.cpp
-        group: Core
-        compilerFlags: ['-std=c++23', '-O3']
-      - path: ../../core/src/MaterialPresets.cpp
-        group: Core
-        compilerFlags: ['-std=c++23']
-      # The shared engine/interchange exporter (glTF, USDZ, MaterialX, Unreal, Unity...), as in the CLI.
-      - path: ../../core/src/PNGWriter.cpp
-        group: Core
-        compilerFlags: ['-std=c++23', '-O2']
-      - path: ../../core/src/tools/Common.mm
-        group: Core
-        compilerFlags: ['-std=c++23', '-fobjc-arc', '-O2']
-      - path: ../../core/src/tools/Export.mm
-        group: Core
-        compilerFlags: ['-std=c++23', '-fobjc-arc', '-O2']
-      - path: ../../core/src/tools/ExportAPI.mm
-        group: Core
-        compilerFlags: ['-std=c++23', '-fobjc-arc', '-O2']
-      # Layered materials, variants and large tiles (core 1.6); compute-bound like the derivation kernel.
-      - path: ../../core/src/MaterialOps.cpp
-        group: Core
-        compilerFlags: ['-std=c++23', '-O3']
-      - path: ../../core/src/tools/Compose.mm
-        group: Core
-        compilerFlags: ['-std=c++23', '-fobjc-arc', '-O2']
+      # UI sound cues (Sounds/<cue>.caf), added by the owner; builds without them play nothing.
+      - path: Resources/Sounds
+        type: folder
+        buildPhase: resources
+        optional: true
     dependencies:
-      - sdk: libz.tbd
+      - package: MaterialLabKit
+        product: MaterialLabKit
+      - package: MaterialLabKit
+        product: MaterialLabSounds
       - target: QuickLookThumbnail
         embed: true
     # The optional MoGe-2 learned-normal model (git-ignored; see docs/LEARNED_NORMALS.md) is compiled into
@@ -121,6 +101,5 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: ''
-        SWIFT_OBJC_BRIDGING_HEADER: ''
         PRODUCT_BUNDLE_IDENTIFIER: io.materiallab.desktop.uitests
         TEST_TARGET_NAME: MaterialLab

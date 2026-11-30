@@ -1,3 +1,4 @@
+import MaterialLabKit
 import AppKit
 import SwiftUI
 
@@ -15,7 +16,7 @@ struct MaterialWorkspace: View {
         .navigationTitle(source.displayName)
         .navigationSubtitle("\(source.category) · \(source.reviewStatus)")
         .inspector(isPresented: $store.showInspector) {
-            RecipeInspector(store: store, source: source)
+            SourceRecipeInspector(store: store, source: source)
                 .inspectorColumnWidth(min: 290, ideal: 320, max: 420)
         }
         .toolbar { toolbarContent }
@@ -53,12 +54,21 @@ struct MaterialWorkspace: View {
                     .accessibilityLabel("Processing progress")
             }
             Button {
-                store.deriveSelected()
+                store.deriveSelected(announce: true)
             } label: {
                 Label("Derive", systemImage: "arrow.trianglehead.2.clockwise")
             }
             .disabled(!store.canDerive)
             .help("Derive maps now (⌘R)")
+            Menu {
+                Button("Make Variant…", systemImage: "dice") { store.requestVariant() }
+                Button("Large Tile…", systemImage: "square.grid.2x2") { store.requestLargeTile() }
+                Button("Layer Materials…", systemImage: "square.3.layers.3d") { store.requestLayer() }
+            } label: {
+                Label("Make", systemImage: "wand.and.stars")
+            }
+            .disabled(!store.canCompose)
+            .help("Make a seeded variant, a larger non-repeating tile, or a layered material from this one")
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(placement: .primaryAction) {
@@ -88,7 +98,6 @@ struct MaterialWorkspace: View {
 
 private struct MapShelf: View {
     @Bindable var store: MaterialLabStore
-    @Namespace private var selection
 
     private var kinds: [MaterialMapKind] {
         store.availableMaps.isEmpty
@@ -112,30 +121,9 @@ private struct MapShelf: View {
                             .transition(.opacity)
                     }
                 }
-                ScrollView(.horizontal) {
-                    HStack(spacing: 12) {
-                        ForEach(Array(kinds.enumerated()), id: \.element) { index, kind in
-                            MapCard(
-                                kind: kind,
-                                image: store.currentMaterial?.previews[kind],
-                                transfer: store.currentMaterial.flatMap { material in
-                                    material.maps[kind].flatMap { map in
-                                        kind.isExported ? MapPNGTransfer(material: material, kind: kind, map: map) : nil
-                                    }
-                                },
-                                shortcut: index < 9 ? "⌘\(index + 1)" : nil,
-                                isSelected: store.selectedMap == kind && store.currentMaterial != nil,
-                                namespace: selection
-                            ) {
-                                withAnimation(.snappy(duration: 0.25)) { store.selectMap(kind) }
-                            }
-                            .disabled(store.currentMaterial == nil)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    .padding(.horizontal, 2)
-                }
-                .scrollIndicators(.never)
+                MapStrip(material: store.currentMaterial, kinds: kinds,
+                         selection: Binding(get: { store.selectedMap }, set: { store.selectMap($0) }),
+                         showsShortcuts: true, draggable: store.canExport)
             }
             if let material = store.currentMaterial {
                 DiagnosticsCard(material: material, isCurrent: store.derivedIsCurrent)
@@ -150,91 +138,7 @@ private struct MapShelf: View {
     }
 }
 
-private struct MapCard: View {
-    let kind: MaterialMapKind
-    let image: CGImage?
-    /// Present when the map can be dragged out as a PNG file.
-    let transfer: MapPNGTransfer?
-    let shortcut: String?
-    let isSelected: Bool
-    let namespace: Namespace.ID
-    let action: () -> Void
-    @State private var hovering = false
 
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                ZStack {
-                    if let image {
-                        Image(decorative: image, scale: 1)
-                            .resizable()
-                            .interpolation(.medium)
-                            .aspectRatio(1, contentMode: .fill)
-                    } else {
-                        Rectangle().fill(.quaternary.opacity(0.6))
-                            .overlay {
-                                Image(systemName: kind.symbol)
-                                    .font(.title3)
-                                    .foregroundStyle(.tertiary)
-                            }
-                    }
-                }
-                .frame(width: 72, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.7), lineWidth: 0.5)
-                }
-                .background {
-                    if isSelected {
-                        RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            .strokeBorder(Color.accentColor, lineWidth: 2.5)
-                            .padding(-4)
-                            .matchedGeometryEffect(id: "selection", in: namespace)
-                    }
-                }
-                .scaleEffect(hovering && !isSelected ? 1.04 : 1)
-                .shadow(color: .black.opacity(hovering ? 0.18 : 0), radius: 6, y: 3)
-                VStack(spacing: 0) {
-                    Text(kind.shortTitle)
-                        .font(.caption.weight(isSelected ? .semibold : .regular))
-                        .foregroundStyle(isSelected ? .primary : .secondary)
-                        .lineLimit(1)
-                    Text(shortcut ?? " ")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            .frame(width: 84)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { inside in
-            withAnimation(.easeOut(duration: 0.15)) { hovering = inside }
-        }
-        .modifier(MapDragModifier(transfer: transfer, image: image))
-        .help(transfer == nil ? kind.explanation : kind.explanation + String(localized: " Drag out to save it as a PNG."))
-        .accessibilityLabel(kind.title)
-        .accessibilityHint(kind.explanation)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-/// Makes a map card draggable as a PNG file when the map exists.
-private struct MapDragModifier: ViewModifier {
-    let transfer: MapPNGTransfer?
-    let image: CGImage?
-
-    func body(content: Content) -> some View {
-        if let transfer {
-            content.draggable(transfer) {
-                DragPreview(image: image, title: transfer.fileName)
-            }
-        } else {
-            content
-        }
-    }
-}
 
 /// Drag the whole material out as a .pbrmaterial bundle (Finder, engines, other apps).
 private struct BundleDragHandle: View {
@@ -257,28 +161,6 @@ private struct BundleDragHandle: View {
 }
 
 /// What follows the pointer while dragging a map or bundle.
-struct DragPreview: View {
-    let image: CGImage?
-    let title: String
-
-    var body: some View {
-        VStack(spacing: 4) {
-            if let image {
-                Image(decorative: image, scale: 1)
-                    .resizable()
-                    .aspectRatio(1, contentMode: .fill)
-                    .frame(width: 72, height: 72)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-            Text(title)
-                .font(.caption2)
-                .lineLimit(1)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(.regularMaterial, in: Capsule())
-        }
-    }
-}
 
 // MARK: - Diagnostics
 

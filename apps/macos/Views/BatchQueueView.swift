@@ -1,3 +1,4 @@
+import MaterialLabKit
 import SwiftUI
 
 /// Per-source status of the current batch, with retry for failures and a JSON report.

@@ -1,3 +1,5 @@
+import MaterialLabKit
+import MaterialLabSounds
 import AppKit
 import Foundation
 import Observation
@@ -94,6 +96,14 @@ final class MaterialLabStore {
     }
     var showExportSheet = false
     var showWelcome = false
+    /// Size of exported and batch-derived maps; live previews always derive at 1024.
+    var exportSize = MaterialLabStore.storedExportSize() {
+        didSet { UserDefaults.standard.set(exportSize, forKey: "materialLab.exportSize") }
+    }
+    /// The material operation sheet that is open (Make Variant, Large Tile, Layer Materials).
+    var composeSheet: ComposeSheet?
+    /// UI sound cues (Settings › Sounds); silent until the owner adds Resources/Sounds.
+    @ObservationIgnored let sounds = AppSounds(cues: MaterialLabStore.soundCues, output: AppSounds.standardOutput())
     /// The recipe a source would derive with: the one being edited, its saved recipe, or the default.
     func recipe(for source: MaterialSource) -> MaterialRecipe {
         if source.id == selectedSourceID { return recipe }
@@ -339,7 +349,7 @@ final class MaterialLabStore {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         var stored = recipe
-        stored.takeSideInputs(from: MaterialRecipe())
+        stored.takeSideInputs(from: .empty)
         savedRecipes.removeAll { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }
         savedRecipes.insert(SavedRecipe(name: trimmed, recipe: stored), at: 0)
         persistSavedRecipes()
@@ -446,7 +456,7 @@ final class MaterialLabStore {
     }
 
     /// `coarseLearned`: show a quick learned estimate first, then refine automatically (interactive edits).
-    func deriveSelected(coarseLearned: Bool = true) {
+    func deriveSelected(coarseLearned: Bool = true, announce: Bool = false) {
         debounceTask?.cancel()
         debounceTask = nil
         guard let source = selectedSource, !isBatching else { return }
@@ -477,13 +487,13 @@ final class MaterialLabStore {
             let result = Result {
                 try MaterialEngine.derive(source: source, recipe: chosenRecipe, control: control, learnedCoarse: coarseLearned)
             }
-            await self?.finishDerivation(result, generation: generation, source: source, recipe: chosenRecipe)
+            await self?.finishDerivation(result, generation: generation, source: source, recipe: chosenRecipe, announce: announce)
         }
     }
 
     private func finishDerivation(
         _ result: Result<DerivedMaterial, Error>,
-        generation: Int, source: MaterialSource, recipe chosenRecipe: MaterialRecipe
+        generation: Int, source: MaterialSource, recipe chosenRecipe: MaterialRecipe, announce: Bool = false
     ) {
         guard generation == deriveGeneration else { return }
         isDeriving = false
@@ -498,6 +508,7 @@ final class MaterialLabStore {
             scheduleLibraryThumbnail(for: value)
             if let guide = value.guide, !guide.wasCached { learned.lastInferenceDuration = guide.inferenceDuration }
             progress = 1
+            if announce, value.guide?.isCoarse != true { sounds.play(.deriveComplete) }
             if !value.maps.keys.contains(selectedMap) { selectedMap = .albedo }
             let ms = Int((value.duration * 1000).rounded())
             status = recipe == chosenRecipe
@@ -507,10 +518,11 @@ final class MaterialLabStore {
             else if value.guide?.isCoarse == true {
                 // The quick learned field is on screen; compute the full-quality one now (then it is cached).
                 status = "Showing a quick learned estimate; refining…"
-                deriveSelected(coarseLearned: false)
+                deriveSelected(coarseLearned: false, announce: announce)
             }
         case .failure(let error):
             if case MaterialEngineError.cancelled = error { return }
+            if announce { sounds.play(.error) }
             derivationError = error.localizedDescription
             status = "Derivation failed: \(error.localizedDescription)"
         }
@@ -564,11 +576,21 @@ final class MaterialLabStore {
         guard let derived = currentMaterial, let destination = chooseDestination() else { return }
         isExporting = true
         let targets = ExportTarget.named(exportTargets)
-        status = targets.isEmpty ? "Exporting validated PNG maps and manifest…"
-                                 : "Exporting the bundle and \(targets.count) formats…"
+        let size = exportSize
+        status = size != derived.working.size
+            ? "Deriving at \(size) × \(size) for export…"
+            : targets.isEmpty ? "Exporting validated PNG maps and manifest…"
+                              : "Exporting the bundle and \(targets.count) formats…"
+        let control = DerivationControl { [weak self] value in
+            Task { @MainActor in self?.progress = value }
+        }
+        deriveControl = control
         Task.detached(priority: .userInitiated) { [weak self] in
             let result = Result { () throws -> (URL, Int) in
-                let bundle = try MaterialBundle.export(derived, into: destination)
+                // The live material is 1024; other sizes are derived again with the same source and recipe.
+                let material = size == derived.working.size ? derived
+                    : try MaterialEngine.derive(source: derived.source, recipe: derived.recipe, size: size, control: control)
+                let bundle = try MaterialBundle.export(material, into: destination)
                 for target in targets { try target.export(bundle: bundle) }
                 return (bundle, targets.count)
             }
@@ -578,13 +600,18 @@ final class MaterialLabStore {
 
     private func finishExport(_ result: Result<(URL, Int), Error>) {
         isExporting = false
+        deriveControl = nil
         switch result {
         case .success(let (url, formats)):
             lastExportURL = url
+            sounds.play(.exportComplete)
             status = formats == 0 ? "Exported \(url.lastPathComponent)."
                                   : "Exported \(url.lastPathComponent) and \(formats) format\(formats == 1 ? "" : "s")."
+        case .failure(MaterialEngineError.cancelled):
+            status = "Export cancelled."
         case .failure(let error):
             status = "Export failed."
+            sounds.play(.error)
             alert = MaterialAlert(title: "Export Failed", message: error.localizedDescription)
         }
     }
@@ -602,6 +629,8 @@ final class MaterialLabStore {
         let recipe: MaterialRecipe
         let destination: URL
         let formats: [ExportTarget]
+        /// Output size (the export size when the item was queued).
+        var size = MaterialEngine.defaultSize
         var origin: Origin = .batch
         var state: State = .queued
         var bundle: URL?
@@ -626,7 +655,7 @@ final class MaterialLabStore {
         guard !isBatching, !eligibleBatchSources.isEmpty else { return }
         let formats = ExportTarget.named(exportTargets)
         beginBatch(eligibleBatchSources.map {
-            BatchItem(source: $0, recipe: recipe, destination: destination, formats: formats)
+            BatchItem(source: $0, recipe: recipe, destination: destination, formats: formats, size: exportSize)
         })
     }
 
@@ -682,7 +711,7 @@ final class MaterialLabStore {
                 await self?.updateBatchItem(index, state: .running)
                 let started = Date()
                 do {
-                    let result = try MaterialEngine.derive(source: source, recipe: item.recipe, control: control)
+                    let result = try MaterialEngine.derive(source: source, recipe: item.recipe, size: item.size, control: control)
                     let bundle = try MaterialBundle.export(result, into: item.destination)
                     for format in item.formats { try format.export(bundle: bundle) }
                     await self?.updateBatchItem(index, state: .done, bundle: bundle, duration: Date().timeIntervalSince(started))
@@ -750,6 +779,8 @@ final class MaterialLabStore {
             return
         }
         for index in pending { batchItems[index].state = .cancelled }
+        // A batch or watch-folder run plays one cue at its end, never one per file.
+        sounds.play(.batchComplete)
         status = completed
             ? "Batch complete: \(batchDoneCount) exported, \(batchFailedCount) failed."
             : "Batch cancelled after \(batchDoneCount) exports."
@@ -783,8 +814,10 @@ final class MaterialLabStore {
             pendingMetadataSources.append(contentsOf: imported)
             presentNextMetadataEditor()
             status = "\(imported.count) source image(s) imported. Add semantic labels before exporting."
+            sounds.play(.importSource)
         }
         if !failures.isEmpty {
+            if imported.isEmpty { sounds.play(.error) }
             alert = MaterialAlert(
                 title: imported.isEmpty ? "Import Failed" : "Some Files Were Not Imported",
                 message: failures.prefix(6).joined(separator: "\n")
@@ -860,8 +893,10 @@ final class MaterialLabStore {
             deduplicateAndSort()
             selectSource(source.id)
             status = "Capture imported and checksum verified."
+            sounds.play(.importSource)
         case .failure(let error):
             status = "Capture import failed."
+            sounds.play(.error)
             alert = MaterialAlert(title: "Capture Import Failed", message: error.localizedDescription)
         }
     }

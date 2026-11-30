@@ -1,3 +1,4 @@
+import MaterialLabKit
 import Foundation
 
 enum MaterialLibraryError: LocalizedError {

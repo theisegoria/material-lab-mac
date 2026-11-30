@@ -1,3 +1,4 @@
+import MaterialLabKit
 import AppKit
 import Foundation
 
@@ -211,7 +212,7 @@ extension MaterialLabStore {
         guard let destination = chooseDestination() else { return }
         let formats = ExportTarget.named(exportTargets)
         beginBatch(chosen.map {
-            BatchItem(source: $0, recipe: recipe(for: $0), destination: destination, formats: formats, origin: .library)
+            BatchItem(source: $0, recipe: recipe(for: $0), destination: destination, formats: formats, size: exportSize, origin: .library)
         })
     }
 

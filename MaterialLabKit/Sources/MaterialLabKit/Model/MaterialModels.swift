@@ -1,12 +1,13 @@
+import MaterialLabCore
 import CoreGraphics
 import Foundation
 
-enum MaterialSourceOrigin: String, Codable, Sendable {
+public enum MaterialSourceOrigin: String, Codable, Sendable {
     case catalog = "Generated catalog"
     case imported = "Imported file"
     case cameraInbox = "Camera inbox"
 
-    var symbol: String {
+    public var symbol: String {
         switch self {
         case .catalog: "square.stack"
         case .imported: "square.and.arrow.down"
@@ -15,24 +16,35 @@ enum MaterialSourceOrigin: String, Codable, Sendable {
     }
 }
 
-struct MaterialSource: Identifiable, Hashable, Sendable {
-    let id: String
-    let url: URL
-    let semanticLabel: String
-    let category: String
-    let origin: MaterialSourceOrigin
-    let reviewStatus: String
-    let originalEnvelopeURL: URL?
+public struct MaterialSource: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let url: URL
+    public let semanticLabel: String
+    public let category: String
+    public let origin: MaterialSourceOrigin
+    public let reviewStatus: String
+    public let originalEnvelopeURL: URL?
 
-    var displayName: String { semanticLabel.replacingOccurrences(of: "_", with: " ") }
+    public var displayName: String { semanticLabel.replacingOccurrences(of: "_", with: " ") }
+
+    public init(id: String, url: URL, semanticLabel: String, category: String, origin: MaterialSourceOrigin,
+                reviewStatus: String, originalEnvelopeURL: URL?) {
+        self.id = id
+        self.url = url
+        self.semanticLabel = semanticLabel
+        self.category = category
+        self.origin = origin
+        self.reviewStatus = reviewStatus
+        self.originalEnvelopeURL = originalEnvelopeURL
+    }
 }
 
-enum MaterialPreset: String, Codable, CaseIterable, Identifiable, Sendable {
+public enum MaterialPreset: String, Codable, CaseIterable, Identifiable, Sendable {
     case flat, stone, fabric, organic, coatedMetal, bareMetal
-    var id: String { rawValue }
+    public var id: String { rawValue }
 
-    var title: String { L(englishTitle) }
-    var englishTitle: String {
+    public var title: String { L(englishTitle) }
+    public var englishTitle: String {
         switch self {
         case .flat: "Flat / painted"
         case .stone: "Stone / masonry"
@@ -43,7 +55,7 @@ enum MaterialPreset: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var symbol: String {
+    public var symbol: String {
         switch self {
         case .flat: "square"
         case .stone: "square.stack.3d.down.right"
@@ -55,7 +67,7 @@ enum MaterialPreset: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     /// Accepts the manifest (snake/kebab) and capture (camelCase) spellings.
-    init?(externalName: String) {
+    public init?(externalName: String) {
         let key = externalName.lowercased()
             .replacingOccurrences(of: "-", with: "")
             .replacingOccurrences(of: "_", with: "")
@@ -65,57 +77,57 @@ enum MaterialPreset: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
-struct MaterialRecipe: Equatable, Sendable {
-    var preset: MaterialPreset = .flat
-    var heightStrength: Float = 0
-    var heightPolarity: Int32 = 1
-    var roughnessBase: Float = 0.6
-    var roughnessVariation: Float = 0
-    var aoRadiusPixels: Float = 10
-    var tileWrap = true
-    var assignedMetalnessEnabled = false
-    var assignedMetalness: Float = 0
-    var bentNormalEnabled = false
+public struct MaterialRecipe: Equatable, Sendable {
+    public var preset: MaterialPreset = .flat
+    public var heightStrength: Float = 0
+    public var heightPolarity: Int32 = 1
+    public var roughnessBase: Float = 0.6
+    public var roughnessVariation: Float = 0
+    public var aoRadiusPixels: Float = 10
+    public var tileWrap = true
+    public var assignedMetalnessEnabled = false
+    public var assignedMetalness: Float = 0
+    public var bentNormalEnabled = false
     // Algorithm 1.1.0 fields.
-    var normalStrength: Float = 1
-    var normalYDown = false
-    var aoStrength: Float = 1
-    var albedoEqualize: Float = 0
-    var seamlessBlend: Float = 0
+    public var normalStrength: Float = 1
+    public var normalYDown = false
+    public var aoStrength: Float = 1
+    public var albedoEqualize: Float = 0
+    public var seamlessBlend: Float = 0
     // Algorithm 1.2.0: blend of learned guide-normal height over inferred height.
-    var guideNormalWeight: Float = 0
+    public var guideNormalWeight: Float = 0
     /// Method used by Make tileable when seamlessBlend > 0.
-    var seamlessMode: SeamlessMode = .cut
+    public var seamlessMode: SeamlessMode = .cut
     /// Algorithm 1.4.0: rebuild the albedo itself so it tiles; the repaired albedo feeds every derived map.
-    var albedoRepair: AlbedoRepair = .off
-    var reliefMaskURL: URL?
-    var heightOverrideURL: URL?
+    public var albedoRepair: AlbedoRepair = .off
+    public var reliefMaskURL: URL?
+    public var heightOverrideURL: URL?
     /// The material-library preset (LibraryPreset) this recipe started from; later edits keep the name, as in the
     /// CLI. Recorded as recipe.material_preset in bundles.
-    var materialPreset: String? = nil
+    public var materialPreset: String? = nil
     /// The source is a hand-made albedo (painted or drawn); recorded as authored in bundles.
-    var authoredAlbedo = false
+    public var authoredAlbedo = false
     /// Artist-made maps that replace the derived ones (per source, like the relief mask and height override).
-    var normalMapURL: URL? = nil
-    var normalMapDirectX = false
-    var roughnessMapURL: URL? = nil
-    var aoMapURL: URL? = nil
-    var metalnessMapURL: URL? = nil
+    public var normalMapURL: URL? = nil
+    public var normalMapDirectX = false
+    public var roughnessMapURL: URL? = nil
+    public var aoMapURL: URL? = nil
+    public var metalnessMapURL: URL? = nil
     // Algorithm 1.5.0. Defaults come from the relief prior (MaterialEngine.defaultRecipe).
     /// Physical width of the tile in metres; 0 = unknown (treated as 1 m).
-    var tileMetres: Float = 0
+    public var tileMetres: Float = 0
     /// Minimum share of the relief carried by 4–30 mm features (seams, chips, fasteners).
-    var midReliefShare: Float = 0
+    public var midReliefShare: Float = 0
     /// How far roughness may follow the albedo's brightness; 1 = no limit.
-    var roughnessAlbedoLimit: Float = 0.45
+    public var roughnessAlbedoLimit: Float = 0.45
     /// Flat prior only: fine unevenness of a painted or coated surface.
-    var substrateRelief: Float = 0
+    public var substrateRelief: Float = 0
 
     /// Authored height or normals supply the geometry, so learned inference is skipped.
-    var hasAuthoredGeometry: Bool { heightOverrideURL != nil || normalMapURL != nil }
+    public var hasAuthoredGeometry: Bool { heightOverrideURL != nil || normalMapURL != nil }
 
     /// Copies the per-source side inputs (masks, overrides and authored maps) from another recipe.
-    mutating func takeSideInputs(from other: MaterialRecipe) {
+    public mutating func takeSideInputs(from other: MaterialRecipe) {
         reliefMaskURL = other.reliefMaskURL
         heightOverrideURL = other.heightOverrideURL
         authoredAlbedo = other.authoredAlbedo
@@ -128,31 +140,43 @@ struct MaterialRecipe: Equatable, Sendable {
     }
 
     /// Parameter ranges accepted by the 1.1.0 core.
-    enum Range {
-        static let heightStrength: ClosedRange<Float> = 0...0.5
-        static let roughness: ClosedRange<Float> = 0...1
-        static let aoRadius: ClosedRange<Float> = 0...64
-        static let metalness: ClosedRange<Float> = 0...1
-        static let normalStrength: ClosedRange<Float> = 0...16
-        static let aoStrength: ClosedRange<Float> = 0...4
-        static let albedoEqualize: ClosedRange<Float> = 0...1
-        static let seamlessBlend: ClosedRange<Float> = 0...0.45
-        static let guideNormalWeight: ClosedRange<Float> = 0...1
-        static let tileMetres: ClosedRange<Float> = 0...64
-        static let midReliefShare: ClosedRange<Float> = 0...0.8
-        static let unit: ClosedRange<Float> = 0...1
+    public enum Range {
+        public static let heightStrength: ClosedRange<Float> = 0...0.5
+        public static let roughness: ClosedRange<Float> = 0...1
+        public static let aoRadius: ClosedRange<Float> = 0...64
+        public static let metalness: ClosedRange<Float> = 0...1
+        public static let normalStrength: ClosedRange<Float> = 0...16
+        public static let aoStrength: ClosedRange<Float> = 0...4
+        public static let albedoEqualize: ClosedRange<Float> = 0...1
+        public static let seamlessBlend: ClosedRange<Float> = 0...0.45
+        public static let guideNormalWeight: ClosedRange<Float> = 0...1
+        public static let tileMetres: ClosedRange<Float> = 0...64
+        public static let midReliefShare: ClosedRange<Float> = 0...0.8
+        public static let unit: ClosedRange<Float> = 0...1
     }
 
-    var normalConvention: String { normalYDown ? "-Y" : "+Y" }
+    public var normalConvention: String { normalYDown ? "-Y" : "+Y" }
+}
+
+public extension MaterialRecipe {
+    /// Every field at its declared default (no side inputs, flat prior).
+    static var empty: MaterialRecipe { MaterialRecipe() }
 }
 
 /// A named recipe the user saved to reuse on other sources (relief mask and height override are per source and
 /// never saved here).
-struct SavedRecipe: Codable, Identifiable, Equatable, Sendable {
-    var id = UUID()
-    var name: String
-    var recipe: MaterialRecipe
-    var saved = Date()
+public struct SavedRecipe: Codable, Identifiable, Equatable, Sendable {
+    public var id = UUID()
+    public var name: String
+    public var recipe: MaterialRecipe
+    public var saved = Date()
+
+    public init(id: UUID = UUID(), name: String, recipe: MaterialRecipe, saved: Date = Date()) {
+        self.id = id
+        self.name = name
+        self.recipe = recipe
+        self.saved = saved
+    }
 }
 
 /// Persisted per source (MaterialLibrary.recipes). Every field decodes optionally on top of the preset's
@@ -167,7 +191,7 @@ extension MaterialRecipe: Codable {
         case tileMetres, midReliefShare, roughnessAlbedoLimit, substrateRelief
     }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self = MaterialEngine.defaultRecipe(for: try c.decodeIfPresent(MaterialPreset.self, forKey: .preset) ?? .flat)
         func value<T: Decodable>(_ key: CodingKeys, _ current: T) -> T {
@@ -214,7 +238,7 @@ extension MaterialRecipe: Codable {
         substrateRelief = clamped(.substrateRelief, substrateRelief, Range.unit)
     }
 
-    func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(preset, forKey: .preset)
         try c.encode(heightStrength, forKey: .heightStrength)
@@ -251,27 +275,27 @@ extension MaterialRecipe: Codable {
 }
 
 /// PBRLabRecipe.seamless_mode: 1 = aligned minimum-error seam cut, 0 = histogram-preserving blend.
-enum SeamlessMode: String, Codable, CaseIterable, Identifiable, Sendable {
+public enum SeamlessMode: String, Codable, CaseIterable, Identifiable, Sendable {
     case cut, blend
-    var id: String { rawValue }
-    var title: String { L(englishTitle) }
-    var englishTitle: String { self == .cut ? "Structured" : "Soft blend" }
-    var explanation: String { L(englishExplanation) }
-    var englishExplanation: String {
+    public var id: String { rawValue }
+    public var title: String { L(englishTitle) }
+    public var englishTitle: String { self == .cut ? "Structured" : "Soft blend" }
+    public var explanation: String { L(englishExplanation) }
+    public var englishExplanation: String {
         self == .cut
             ? "Cuts along the lowest-difference seam. Best for brick, tiles, planks and most photos."
             : "Histogram-preserving cross-fade. Best for fine noise, sand and grain."
     }
-    var cValue: UInt32 { self == .cut ? 1 : 0 }
-    init(cValue: UInt32) { self = cValue == 0 ? .blend : .cut }
+    public var cValue: UInt32 { self == .cut ? 1 : 0 }
+    public init(cValue: UInt32) { self = cValue == 0 ? .blend : .cut }
 }
 
 /// PBRLabRecipe.albedo_repair (1.4.0). Off keeps the legacy Make-tileable behaviour.
-enum AlbedoRepair: String, Codable, CaseIterable, Identifiable, Sendable {
+public enum AlbedoRepair: String, Codable, CaseIterable, Identifiable, Sendable {
     case off, auto, quilt, blend
-    var id: String { rawValue }
-    var title: String { L(englishTitle) }
-    var englishTitle: String {
+    public var id: String { rawValue }
+    public var title: String { L(englishTitle) }
+    public var englishTitle: String {
         switch self {
         case .off: "Off"
         case .auto: "Auto"
@@ -279,8 +303,8 @@ enum AlbedoRepair: String, Codable, CaseIterable, Identifiable, Sendable {
         case .blend: "Blend"
         }
     }
-    var explanation: String { L(englishExplanation) }
-    var englishExplanation: String {
+    public var explanation: String { L(englishExplanation) }
+    public var englishExplanation: String {
         switch self {
         case .off: "The albedo is exported as photographed (plus any Make tileable edge treatment)."
         case .auto: "Rebuilds the albedo so it tiles on both axes: quilts along the cheapest seam, or blends when no clean cut exists."
@@ -288,7 +312,7 @@ enum AlbedoRepair: String, Codable, CaseIterable, Identifiable, Sendable {
         case .blend: "Rebuilds the albedo with a histogram-preserving cross-fade. Best for fine noise and grain."
         }
     }
-    var cValue: UInt32 {
+    public var cValue: UInt32 {
         switch self {
         case .off: 0
         case .blend: 1
@@ -299,37 +323,37 @@ enum AlbedoRepair: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 /// What albedo repair actually did, from PBRLabAlbedoRepairInfo.
-struct AlbedoRepairResult: Sendable, Equatable {
-    struct Seam: Sendable, Equatable {
-        var pixelX: Float, pixelY: Float, toneX: Float, toneY: Float, detail: Float
+public struct AlbedoRepairResult: Sendable, Equatable {
+    public struct Seam: Sendable, Equatable {
+        public var pixelX: Float, pixelY: Float, toneX: Float, toneY: Float, detail: Float
         /// The worse of the two axes at pixel and tone scale (about 1 or below means no visible step).
-        var worst: Float { max(pixelX, pixelY, toneX, toneY) }
+        public var worst: Float { max(pixelX, pixelY, toneX, toneY) }
     }
-    var mode: AlbedoRepair
-    var method: AlbedoRepair            // .quilt or .blend: the method actually applied
-    var bandFraction: Float
-    var cutCostRatio: Float
-    var offsetX: Int, offsetY: Int
-    var before: Seam, after: Seam
-    var sourceRGBA8SHA256: String
-    var repairedRGBA8SHA256: String
+    public var mode: AlbedoRepair
+    public var method: AlbedoRepair            // .quilt or .blend: the method actually applied
+    public var bandFraction: Float
+    public var cutCostRatio: Float
+    public var offsetX: Int, offsetY: Int
+    public var before: Seam, after: Seam
+    public var sourceRGBA8SHA256: String
+    public var repairedRGBA8SHA256: String
 }
 
-enum NormalConvention: String, CaseIterable, Identifiable {
+public enum NormalConvention: String, CaseIterable, Identifiable {
     case openGL, directX
-    var id: String { rawValue }
-    var title: String { L(englishTitle) }
-    var englishTitle: String { self == .openGL ? "OpenGL (+Y)" : "DirectX (−Y)" }
+    public var id: String { rawValue }
+    public var title: String { L(englishTitle) }
+    public var englishTitle: String { self == .openGL ? "OpenGL (+Y)" : "DirectX (−Y)" }
 }
 
-enum MaterialMapKind: String, CaseIterable, Identifiable, Sendable {
+public enum MaterialMapKind: String, CaseIterable, Identifiable, Sendable {
     case albedo, height, normal, roughness, ao, cavity, convexity, slope, edge, bentNormal, orm
     /// Guide normals from the learned estimator: inspection only, never exported as a map.
     case learnedNormal
-    var id: String { rawValue }
+    public var id: String { rawValue }
 
-    var title: String { L(englishTitle) }
-    var englishTitle: String {
+    public var title: String { L(englishTitle) }
+    public var englishTitle: String {
         switch self {
         case .ao: "Ambient occlusion"
         case .bentNormal: "Bent normal"
@@ -340,9 +364,9 @@ enum MaterialMapKind: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Maps written to .pbrmaterial bundles; learned guide normals are display-only.
-    var isExported: Bool { self != .learnedNormal }
+    public var isExported: Bool { self != .learnedNormal }
 
-    var symbol: String {
+    public var symbol: String {
         switch self {
         case .albedo: "paintpalette"
         case .height: "mountain.2"
@@ -355,8 +379,8 @@ enum MaterialMapKind: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var shortTitle: String { L(englishShortTitle) }
-    var englishShortTitle: String {
+    public var shortTitle: String { L(englishShortTitle) }
+    public var englishShortTitle: String {
         switch self {
         case .ao: "AO"
         case .bentNormal: "Bent normal"
@@ -366,7 +390,7 @@ enum MaterialMapKind: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var exportedName: String {
+    public var exportedName: String {
         switch self {
         case .bentNormal: "bent_normal"
         case .learnedNormal: "learned_normal"
@@ -375,8 +399,8 @@ enum MaterialMapKind: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// One-line explanation used for help tags and accessibility hints.
-    var explanation: String { L(englishExplanation) }
-    var englishExplanation: String {
+    public var explanation: String { L(englishExplanation) }
+    public var englishExplanation: String {
         switch self {
         case .albedo: "Base color with lighting optionally flattened."
         case .height: "Estimated relief, 16-bit."
@@ -394,54 +418,62 @@ enum MaterialMapKind: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum MaterialPixelFormat: String, Sendable {
+public enum MaterialPixelFormat: String, Sendable {
     case rgba8SRGB = "rgba8-srgb"
     case rgba8Linear = "rgba8-linear"
     case r16Linear = "r16-unorm-linear"
 }
 
-struct MaterialMapData: Sendable {
-    let width: Int
-    let height: Int
-    let rowBytes: Int
-    let format: MaterialPixelFormat
-    let bytes: Data
+public struct MaterialMapData: Sendable {
+    public let width: Int
+    public let height: Int
+    public let rowBytes: Int
+    public let format: MaterialPixelFormat
+    public let bytes: Data
+
+    public init(width: Int, height: Int, rowBytes: Int, format: MaterialPixelFormat, bytes: Data) {
+        self.width = width
+        self.height = height
+        self.rowBytes = rowBytes
+        self.format = format
+        self.bytes = bytes
+    }
 }
 
-struct MaterialSeamMetrics: Sendable {
-    let heightValue: Float
-    let heightGradient: Float
-    let albedoValue: Float
+public struct MaterialSeamMetrics: Sendable {
+    public let heightValue: Float
+    public let heightGradient: Float
+    public let albedoValue: Float
 }
 
 /// How the core built the geometry (PBRLabDerivationInfo, manifest `relief`, algorithm 1.3.0).
-struct MaterialRelief: Sendable {
-    let heightSpanTileWidths: Float
-    let rmsSlope: Float
-    let learnedFormShare: Float
-    let learnedDetailCorrelation: Float
-    let detailPolarity: Int
-    let heightWrapSeamRatio: Float
+public struct MaterialRelief: Sendable {
+    public let heightSpanTileWidths: Float
+    public let rmsSlope: Float
+    public let learnedFormShare: Float
+    public let learnedDetailCorrelation: Float
+    public let detailPolarity: Int
+    public let heightWrapSeamRatio: Float
     /// Algorithm 1.5.0: the 4-30 mm relief share and the roughness/luminance correlation, before and after correction.
-    let midReliefShareBefore: Float
-    let midReliefShareAfter: Float
-    let roughnessAlbedoCorrelationBefore: Float
-    let roughnessAlbedoCorrelationAfter: Float
+    public let midReliefShareBefore: Float
+    public let midReliefShareAfter: Float
+    public let roughnessAlbedoCorrelationBefore: Float
+    public let roughnessAlbedoCorrelationAfter: Float
 }
 
-struct WorkingImageInfo: Sendable {
-    let sourceWidth: Int
-    let sourceHeight: Int
-    let size: Int
-    var wasCropped: Bool { sourceWidth != sourceHeight }
+public struct WorkingImageInfo: Sendable {
+    public let sourceWidth: Int
+    public let sourceHeight: Int
+    public let size: Int
+    public var wasCropped: Bool { sourceWidth != sourceHeight }
 }
 
 /// Artist-made maps a source can carry in place of derived ones.
-enum AuthoredSlot: String, CaseIterable, Identifiable {
+public enum AuthoredSlot: String, CaseIterable, Identifiable {
     case normal, roughness, ao, metalness
-    var id: String { rawValue }
-    var title: String { L(englishTitle) }
-    var englishTitle: String {
+    public var id: String { rawValue }
+    public var title: String { L(englishTitle) }
+    public var englishTitle: String {
         switch self {
         case .normal: "Normal map"
         case .roughness: "Roughness map"
@@ -449,7 +481,7 @@ enum AuthoredSlot: String, CaseIterable, Identifiable {
         case .metalness: "Metalness map"
         }
     }
-    var symbol: String {
+    public var symbol: String {
         switch self {
         case .normal: "cube.transparent"
         case .roughness: "circle.dotted"
@@ -457,8 +489,8 @@ enum AuthoredSlot: String, CaseIterable, Identifiable {
         case .metalness: "gearshape"
         }
     }
-    var help: String { L(englishHelp) }
-    var englishHelp: String {
+    public var help: String { L(englishHelp) }
+    public var englishHelp: String {
         switch self {
         case .normal: "Your tangent-space normal map replaces the estimate and also drives height, AO and the masks."
         case .roughness: "Your grayscale roughness map (white is rough) replaces the estimate."
@@ -466,7 +498,7 @@ enum AuthoredSlot: String, CaseIterable, Identifiable {
         case .metalness: "Your grayscale metalness map (white is metal) fills the ORM map's metalness."
         }
     }
-    func url(in recipe: MaterialRecipe) -> URL? {
+    public func url(in recipe: MaterialRecipe) -> URL? {
         switch self {
         case .normal: recipe.normalMapURL
         case .roughness: recipe.roughnessMapURL
@@ -474,7 +506,7 @@ enum AuthoredSlot: String, CaseIterable, Identifiable {
         case .metalness: recipe.metalnessMapURL
         }
     }
-    func set(_ url: URL?, in recipe: inout MaterialRecipe) {
+    public func set(_ url: URL?, in recipe: inout MaterialRecipe) {
         switch self {
         case .normal: recipe.normalMapURL = url
         case .roughness: recipe.roughnessMapURL = url
@@ -487,32 +519,32 @@ enum AuthoredSlot: String, CaseIterable, Identifiable {
 }
 
 /// An artist-made input recorded in the manifest's authored_inputs.
-struct AuthoredInput: Sendable, Equatable {
-    let file: String
-    let sha256: String
+public struct AuthoredInput: Sendable, Equatable {
+    public let file: String
+    public let sha256: String
 }
 
-struct DerivedMaterial: @unchecked Sendable {
-    let source: MaterialSource
-    let recipe: MaterialRecipe
-    let sourceSHA256: String
-    let reliefMaskSHA256: String?
-    let heightOverrideSHA256: String?
+public struct DerivedMaterial: @unchecked Sendable {
+    public let source: MaterialSource
+    public let recipe: MaterialRecipe
+    public let sourceSHA256: String
+    public let reliefMaskSHA256: String?
+    public let heightOverrideSHA256: String?
     /// Learned guide normals fed to the core (present only when guideNormalWeight > 0).
-    let guide: GuideNormals?
-    let algorithmVersion: String
-    let working: WorkingImageInfo
-    let maps: [MaterialMapKind: MaterialMapData]
-    let seams: MaterialSeamMetrics
-    let relief: MaterialRelief
-    let warnings: [String]
+    public let guide: GuideNormals?
+    public let algorithmVersion: String
+    public let working: WorkingImageInfo
+    public let maps: [MaterialMapKind: MaterialMapData]
+    public let seams: MaterialSeamMetrics
+    public let relief: MaterialRelief
+    public let warnings: [String]
     /// Display images created off the main thread; they wrap the map bytes without copying.
-    let previews: [MaterialMapKind: CGImage]
+    public let previews: [MaterialMapKind: CGImage]
     /// The square working image the maps were derived from (for before/after comparison).
-    let workingPreview: CGImage?
-    let duration: TimeInterval
+    public let workingPreview: CGImage?
+    public let duration: TimeInterval
     /// Present when the albedo was repaired before derivation (algorithm 1.4.0).
-    var repair: AlbedoRepairResult? = nil
+    public var repair: AlbedoRepairResult? = nil
     /// Authored maps that replaced derived ones, by role (normal, roughness, ao, metalness, height).
-    var authoredInputs: [String: AuthoredInput] = [:]
+    public var authoredInputs: [String: AuthoredInput] = [:]
 }

@@ -1,3 +1,4 @@
+import MaterialLabKit
 import SwiftUI
 
 /// A second window showing one source's maps, derived with its own recipe, for side-by-side comparison while the
