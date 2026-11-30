@@ -37,7 +37,7 @@ cp "$packaging/material-lab.1" "$stage/share/man/man1/"
 cp "$packaging/completions/_material-lab" "$stage/share/zsh/site-functions/"
 cp "$packaging/completions/material-lab.bash" "$stage/share/bash-completion/completions/material-lab"
 cp "$packaging/completions/material-lab.fish" "$stage/share/fish/vendor_completions.d/"
-cp "$packaging/README.md" "$packaging/LICENSE" "$packaging/THIRD_PARTY_NOTICES.md" "$stage/"
+cp "$packaging/README.md" "$packaging/LICENSE" "$packaging/NOTICE" "$packaging/THIRD_PARTY_NOTICES.md" "$stage/"
 
 # Smoke test the packaged layout: version, and a learned derivation that finds the bundled model by itself.
 scratch="$(mktemp -d)"

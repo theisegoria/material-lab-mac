@@ -21,7 +21,7 @@ xcodebuild -project "$repo_root/apps/macos/MaterialLab.xcodeproj" -scheme Materi
 app="$build/Build/Products/Release/MaterialLab.app"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${version//./}" "$app/Contents/Info.plist"
-cp "$repo_root/LICENSE" "$repo_root/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/"
+cp "$repo_root/LICENSE" "$repo_root/NOTICE" "$repo_root/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/"
 
 # Sign inside out: the Quick Look extension keeps its sandbox entitlement (--deep would drop it).
 codesign --force --options runtime --timestamp --sign "$identity" \
@@ -34,7 +34,7 @@ staging="$dist/staging"
 mkdir -p "$staging"
 ditto "$app" "$staging/Material Lab.app"
 ln -s /Applications "$staging/Applications"
-cp "$repo_root/LICENSE" "$repo_root/THIRD_PARTY_NOTICES.md" "$staging/"
+cp "$repo_root/LICENSE" "$repo_root/NOTICE" "$repo_root/THIRD_PARTY_NOTICES.md" "$staging/"
 dmg="$dist/MaterialLab-$version-macOS.dmg"
 hdiutil create -volname "Material Lab $version" -srcfolder "$staging" -fs APFS -format UDZO -ov "$dmg" >/dev/null
 codesign --force --timestamp --sign "$identity" "$dmg"
