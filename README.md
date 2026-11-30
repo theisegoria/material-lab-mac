@@ -58,4 +58,4 @@ See [core/README.md](core/README.md) for every flag, catalog batches, and the op
 
 ## Licence
 
-Material Lab is MIT-licensed. The bundled MoGe-2 model is MIT (Microsoft) with Apache-2.0 DINOv2 modules (Meta); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Derivation methods follow MaterIA (Adobe), GTAO (Jimenez et al.), histogram-preserving blending (Heitz & Neyret), and image quilting (Efros & Freeman); the glTF 2.0 specification defines the export conventions.
+Material Lab is licensed under the Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). The bundled MoGe-2 model is MIT (Microsoft) with Apache-2.0 DINOv2 modules (Meta); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Derivation methods follow MaterIA (Adobe), GTAO (Jimenez et al.), histogram-preserving blending (Heitz & Neyret), and image quilting (Efros & Freeman); the glTF 2.0 specification defines the export conventions.
