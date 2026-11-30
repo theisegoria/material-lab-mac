@@ -63,6 +63,10 @@ uint8_t unfilterValue(int type, int x, int a, int b, int c) {
 }
 } // namespace
 
+// Rows are filtered and deflated as they are produced, straight into the IDAT chunk of `png`: no whole-image filtered
+// copy or compression buffer is held (at 4096 px those were about 130 MB per map, and the CLI encodes every map at
+// once). zlib's output does not depend on how its input is fed with Z_NO_FLUSH, so the bytes are those of the former
+// single compress2 call (level 6, default window, memory level and strategy).
 bool encodePNG(const PBRLabMap& map, std::vector<uint8_t>& png, std::string& error) {
     const bool height = map.format == PBRLabPixelFormatR16UNormLE;
     const size_t bpp = height ? 2 : 4;
@@ -71,10 +75,40 @@ bool encodePNG(const PBRLabMap& map, std::vector<uint8_t>& png, std::string& err
         map.byte_count < map.row_bytes * map.height || map.width > 8192 || map.height > 8192) {
         error = "invalid map layout"; return false;
     }
-    std::vector<uint8_t> raw;
-    raw.reserve((widthBytes + 1) * map.height);
-    std::vector<uint8_t> current(widthBytes), prior(widthBytes, 0), candidate(widthBytes), best(widthBytes);
-    for (uint32_t y = 0; y < map.height; ++y) {
+    png.assign({137, 80, 78, 71, 13, 10, 26, 10});
+    std::vector<uint8_t> ihdr;
+    be32(ihdr, map.width); be32(ihdr, map.height);
+    ihdr.push_back(height ? 16 : 8);
+    ihdr.push_back(height ? 0 : 6); // Grayscale height or RGBA.
+    ihdr.insert(ihdr.end(), {0, 0, 0}); // Deflate, adaptive filtering, no interlace.
+    chunk(png, "IHDR", ihdr);
+    if (map.format == PBRLabPixelFormatRGBA8SRGB) chunk(png, "sRGB", {0});
+    else { std::vector<uint8_t> gamma; be32(gamma, 100000); chunk(png, "gAMA", gamma); }
+    const size_t idat = png.size();
+    be32(png, 0); // Length, patched below.
+    png.insert(png.end(), {'I', 'D', 'A', 'T'});
+    z_stream z{};
+    if (deflateInit(&z, 6) != Z_OK) { error = "zlib compression failed"; return false; }
+    size_t used = png.size();
+    png.resize(used + std::max<size_t>(widthBytes * map.height / 8, 65536));
+    bool ok = true;
+    auto pump = [&](int flush) {
+        for (;;) {
+            if (used == png.size()) png.resize(png.size() + png.size() / 2);
+            z.next_out = png.data() + used;
+            z.avail_out = static_cast<uInt>(std::min<size_t>(png.size() - used, std::numeric_limits<uInt>::max()));
+            const uInt before = z.avail_out;
+            const int status = deflate(&z, flush);
+            used += before - z.avail_out;
+            if (status == Z_STREAM_END) return;
+            // Z_BUF_ERROR only means no progress was possible; it is an error once output space was offered.
+            if (status != Z_OK && !(status == Z_BUF_ERROR && (before == 0 || z.avail_out != before))) { ok = false; return; }
+            if (flush == Z_NO_FLUSH && z.avail_in == 0) return;
+            if (z.avail_out != 0 && flush == Z_NO_FLUSH) return;
+        }
+    };
+    std::vector<uint8_t> current(widthBytes), prior(widthBytes, 0), candidate(widthBytes), best(widthBytes + 1);
+    for (uint32_t y = 0; y < map.height && ok; ++y) {
         const auto* row = map.pixels + static_cast<size_t>(y) * map.row_bytes;
         if (height) {
             for (uint32_t x = 0; x < map.width; ++x) { // PNG samples are network (big-endian) byte order.
@@ -89,29 +123,25 @@ bool encodePNG(const PBRLabMap& map, std::vector<uint8_t>& png, std::string& err
             filterRow(type, current.data(), prior.data(), widthBytes, bpp, candidate.data());
             uint64_t score = 0;
             for (uint8_t v : candidate) score += static_cast<uint64_t>(std::abs(static_cast<int>(static_cast<int8_t>(v))));
-            if (score < bestScore) { bestScore = score; bestType = type; best.swap(candidate); }
+            if (score < bestScore) { bestScore = score; bestType = type; std::memcpy(best.data() + 1, candidate.data(), widthBytes); }
         }
-        raw.push_back(static_cast<uint8_t>(bestType));
-        raw.insert(raw.end(), best.begin(), best.end());
+        best[0] = static_cast<uint8_t>(bestType);
+        z.next_in = best.data();
+        z.avail_in = static_cast<uInt>(best.size());
+        pump(Z_NO_FLUSH);
         prior.swap(current);
     }
-    uLongf compressedSize = compressBound(static_cast<uLong>(raw.size()));
-    std::vector<uint8_t> compressed(compressedSize);
-    if (compress2(compressed.data(), &compressedSize, raw.data(), static_cast<uLong>(raw.size()), 6) != Z_OK) {
-        error = "zlib compression failed"; return false;
-    }
-    compressed.resize(compressedSize);
-    png.assign({137, 80, 78, 71, 13, 10, 26, 10});
-    std::vector<uint8_t> ihdr;
-    be32(ihdr, map.width); be32(ihdr, map.height);
-    ihdr.push_back(height ? 16 : 8);
-    ihdr.push_back(height ? 0 : 6); // Grayscale height or RGBA.
-    ihdr.insert(ihdr.end(), {0, 0, 0}); // Deflate, adaptive filtering, no interlace.
-    chunk(png, "IHDR", ihdr);
-    if (map.format == PBRLabPixelFormatRGBA8SRGB) chunk(png, "sRGB", {0});
-    else { std::vector<uint8_t> gamma; be32(gamma, 100000); chunk(png, "gAMA", gamma); }
-    chunk(png, "IDAT", compressed);
+    if (ok) pump(Z_FINISH);
+    deflateEnd(&z);
+    if (!ok) { png.clear(); error = "zlib compression failed"; return false; }
+    png.resize(used);
+    const uint32_t length = static_cast<uint32_t>(used - idat - 8);
+    for (int k = 0; k < 4; ++k) png[idat + k] = static_cast<uint8_t>(length >> (24 - 8 * k));
+    uLong crc = crc32(0, nullptr, 0);
+    crc = crc32(crc, png.data() + idat + 4, static_cast<uInt>(length + 4));
+    be32(png, static_cast<uint32_t>(crc));
     chunk(png, "IEND", {});
+    png.shrink_to_fit();
     return true;
 }
 

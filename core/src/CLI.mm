@@ -1402,6 +1402,9 @@ void deriveOne(const fs::path& inputPath, const fs::path& outputPath, const std:
         PBRLabDerive(&input, &derivationRecipe, progressCallback, nullptr, error, sizeof(error)), &PBRLabFreeResult);
     checkInterrupted();
     if (!result) throw std::runtime_error(std::string("derivation failed: ") + error);
+    // Memory: the result holds its own maps, so the decoded source and guide are released before encoding.
+    std::vector<uint8_t>().swap(image.pixels);
+    std::vector<uint8_t>().swap(guide.rgba);
     if (!outputPath.parent_path().empty()) fs::create_directories(outputPath.parent_path());
     fs::path temp = outputPath;
     temp += ".tmp-" + str([[NSUUID UUID] UUIDString]);
