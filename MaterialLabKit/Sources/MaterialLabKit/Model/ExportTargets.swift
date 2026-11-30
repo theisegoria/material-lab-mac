@@ -1,22 +1,23 @@
+import MaterialLabCore
 import Foundation
 
 /// An engine or interchange export of a .pbrmaterial bundle, described and written by the core's shared exporter
 /// (PBRLabExport.h), so the CLI, the Mac app and the iOS app produce identical files. Shared by both apps.
-struct ExportTarget: Identifiable, Hashable, Sendable {
-    enum Group: String, CaseIterable, Sendable {
+public struct ExportTarget: Identifiable, Hashable, Sendable {
+    public enum Group: String, CaseIterable, Sendable {
         case interchange = "Interchange"
         case engines = "Game engines"
         case tools = "3D tools"
-        var title: String { L(rawValue) }
+        public var title: String { L(rawValue) }
     }
 
-    let id: String
-    let title: String
-    let detail: String
+    public let id: String
+    public let title: String
+    public let detail: String
     /// "glb" or "usdz" for single-file formats; nil when the export is a folder.
-    let fileExtension: String?
+    public let fileExtension: String?
 
-    var group: Group {
+    public var group: Group {
         switch id {
         case "glb", "usdz", "materialx": .interchange
         case "blender", "substance": .tools
@@ -24,7 +25,7 @@ struct ExportTarget: Identifiable, Hashable, Sendable {
         }
     }
 
-    var symbol: String {
+    public var symbol: String {
         switch id {
         case "glb", "materialx": "cube.transparent"
         case "usdz": "arkit"
@@ -36,20 +37,20 @@ struct ExportTarget: Identifiable, Hashable, Sendable {
     }
 
     /// Every target, in the core's display order.
-    static let all: [ExportTarget] = (0..<PBRLabExportFormatCount()).compactMap { index in
+    public static let all: [ExportTarget] = (0..<PBRLabExportFormatCount()).compactMap { index in
         guard let format = PBRLabExportFormatAt(index)?.pointee else { return nil }
         return ExportTarget(id: String(cString: format.identifier), title: L(String(cString: format.title)),
                             detail: L(String(cString: format.detail)),
                             fileExtension: format.file_extension.map { String(cString: $0) })
     }
 
-    static func named(_ ids: some Sequence<String>) -> [ExportTarget] {
+    public static func named(_ ids: some Sequence<String>) -> [ExportTarget] {
         let wanted = Set(ids)
         return all.filter { wanted.contains($0.id) }
     }
 
     /// Where this target is written beside `bundle` (name.pbrmaterial → name.glb, or the folder name-unreal).
-    func destination(beside bundle: URL) -> URL {
+    public func destination(beside bundle: URL) -> URL {
         let stem = bundle.deletingPathExtension().lastPathComponent
         let folder = bundle.deletingLastPathComponent()
         if let fileExtension { return folder.appending(path: "\(stem).\(fileExtension)") }
@@ -58,7 +59,7 @@ struct ExportTarget: Identifiable, Hashable, Sendable {
 
     /// Writes this target beside `bundle`. Synchronous: call off the main actor.
     @discardableResult
-    func export(bundle: URL) throws -> URL {
+    public func export(bundle: URL) throws -> URL {
         let output = destination(beside: bundle)
         var error = [CChar](repeating: 0, count: 512)
         let ok = bundle.withUnsafeFileSystemRepresentation { bundlePath in
@@ -66,26 +67,26 @@ struct ExportTarget: Identifiable, Hashable, Sendable {
                 PBRLabExportBundle(bundlePath, id, outputPath, &error, error.count)
             }
         }
-        guard ok != 0 else { throw ExportTargetError(target: title, message: String(cString: error)) }
+        guard ok != 0 else { throw ExportTargetError(target: title, message: String(cBuffer: error)) }
         return output
     }
 }
 
-struct ExportTargetError: LocalizedError {
-    let target: String
-    let message: String
-    var errorDescription: String? { "\(target) export failed: \(message)" }
+public struct ExportTargetError: LocalizedError {
+    public let target: String
+    public let message: String
+    public var errorDescription: String? { "\(target) export failed: \(message)" }
 }
 
 /// The targets chosen for export, remembered across launches.
-enum ExportTargetPreference {
+public enum ExportTargetPreference {
     private static let key = "materialLab.exportTargets"
 
-    static func load() -> Set<String> {
+    public static func load() -> Set<String> {
         Set(UserDefaults.standard.stringArray(forKey: key) ?? []).intersection(ExportTarget.all.map(\.id))
     }
 
-    static func save(_ ids: Set<String>) {
+    public static func save(_ ids: Set<String>) {
         UserDefaults.standard.set(ids.sorted(), forKey: key)
     }
 }

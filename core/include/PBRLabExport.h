@@ -42,6 +42,21 @@ int PBRLabVariantBundle(const char *bundle_dir, const PBRLabVariantParams *param
 int PBRLabLargeTileBundle(const char *bundle_dir, const PBRLabLargeTileParams *params, const char *output_dir,
                           const char *label, const char *material_id, char *error, size_t error_capacity);
 
+// Decoded bundles for interactive previews (added with the 1 December 2026 apps round; the derivation is unchanged).
+// Load reads and decodes a valid bundle's albedo, height, roughness, metalness (ORM blue) and normal maps once; the
+// maps stay owned by the handle until it is freed. NULL with a message in `error` on failure.
+typedef struct PBRLabBundleMaps PBRLabBundleMaps;
+PBRLabBundleMaps *PBRLabLoadBundleMaps(const char *bundle_dir, char *error, size_t error_capacity);
+const PBRLabMaterialMaps *PBRLabBundleMapsGet(const PBRLabBundleMaps *maps);  // NULL for a NULL handle.
+PBRLabRecipe PBRLabBundleMapsRecipe(const PBRLabBundleMaps *maps);           // The bundle's derivation recipe.
+void PBRLabFreeBundleMaps(PBRLabBundleMaps *maps);
+// PBRLabLayerWeights on two loaded bundles (top may be NULL: the mask alone), reading `mask_image_path` as
+// PBRLabLayerBundles does when params->mask is PBRLabLayerMaskImage. Writes base-size x base-size R8 weights
+// (255 = top only). Returns 1 on success; 0 with a message in `error` otherwise.
+int PBRLabLayerBundleWeights(const PBRLabBundleMaps *base, const PBRLabBundleMaps *top, const PBRLabLayerParams *params,
+                             const char *mask_image_path, uint8_t *out_r8, size_t out_row_bytes,
+                             char *error, size_t error_capacity);
+
 #ifdef __cplusplus
 }
 #endif

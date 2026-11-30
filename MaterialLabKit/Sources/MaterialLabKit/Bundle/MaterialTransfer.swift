@@ -4,20 +4,20 @@ import UniformTypeIdentifiers
 
 extension UTType {
     /// The .pbrmaterial package declared in Info.plist.
-    static let pbrMaterial = UTType(exportedAs: "io.materiallab.pbrmaterial", conformingTo: .package)
+    public static let pbrMaterial = UTType(exportedAs: "io.materiallab.pbrmaterial", conformingTo: .package)
 }
 
 /// One derived map dragged out as a PNG file, written by the same encoder as Save Map as PNG and the bundle export.
-struct MapPNGTransfer: Transferable, Sendable {
-    let map: MaterialMapData
-    let fileName: String
+public struct MapPNGTransfer: Transferable, Sendable {
+    public let map: MaterialMapData
+    public let fileName: String
 
-    init(material: DerivedMaterial, kind: MaterialMapKind, map: MaterialMapData) {
+    public init(material: DerivedMaterial, kind: MaterialMapKind, map: MaterialMapData) {
         self.map = map
         fileName = "\(MaterialBundle.exportSlug(material.source.semanticLabel))_\(kind.exportedName).png"
     }
 
-    static var transferRepresentation: some TransferRepresentation {
+    public static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .png) { item in
             let url = try DragStaging.makeFolder().appendingPathComponent(item.fileName)
             try MaterialBundle.writePNG(item.map, to: url)
@@ -28,10 +28,12 @@ struct MapPNGTransfer: Transferable, Sendable {
 }
 
 /// The whole material dragged out as a .pbrmaterial bundle (the same export as Export Material, without extra formats).
-struct MaterialBundleTransfer: Transferable, Sendable {
-    let material: DerivedMaterial
+public struct MaterialBundleTransfer: Transferable, Sendable {
+    public let material: DerivedMaterial
 
-    static var transferRepresentation: some TransferRepresentation {
+    public init(material: DerivedMaterial) { self.material = material }
+
+    public static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .pbrMaterial) { item in
             SentTransferredFile(try MaterialBundle.export(item.material, into: DragStaging.makeFolder()))
         }
@@ -40,10 +42,10 @@ struct MaterialBundleTransfer: Transferable, Sendable {
 }
 
 /// Temporary folders for files handed to drags; folders from earlier drags are removed after a day.
-enum DragStaging {
-    static var root: URL { FileManager.default.temporaryDirectory.appendingPathComponent("MaterialLab-Drag", isDirectory: true) }
+public enum DragStaging {
+    public static var root: URL { FileManager.default.temporaryDirectory.appendingPathComponent("MaterialLab-Drag", isDirectory: true) }
 
-    static func makeFolder() throws -> URL {
+    public static func makeFolder() throws -> URL {
         let fm = FileManager.default
         if let old = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.creationDateKey]) {
             let cutoff = Date().addingTimeInterval(-24 * 3600)

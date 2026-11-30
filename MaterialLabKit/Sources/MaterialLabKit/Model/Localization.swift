@@ -5,3 +5,10 @@ import Foundation
 func L(_ english: String) -> String {
     Bundle.main.localizedString(forKey: english, value: english, table: nil)
 }
+
+extension String {
+    /// A NUL-terminated C error buffer filled by the core.
+    init(cBuffer: [CChar]) {
+        self = String(decoding: cBuffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+}

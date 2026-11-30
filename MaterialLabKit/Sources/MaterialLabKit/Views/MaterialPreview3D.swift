@@ -3,12 +3,12 @@ import Metal
 import RealityKit
 import SwiftUI
 
-enum PreviewShape: String, CaseIterable, Identifiable {
+public enum PreviewShape: String, CaseIterable, Identifiable, Sendable {
     case sphere, cube, plane
-    var id: String { rawValue }
+    public var id: String { rawValue }
 
-    var title: String { L(englishTitle) }
-    var englishTitle: String {
+    public var title: String { L(englishTitle) }
+    public var englishTitle: String {
         switch self {
         case .sphere: "Sphere"
         case .cube: "Rounded cube"
@@ -16,7 +16,7 @@ enum PreviewShape: String, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: String {
+    public var symbol: String {
         switch self {
         case .sphere: "circle.fill"
         case .cube: "cube.fill"
@@ -25,7 +25,7 @@ enum PreviewShape: String, CaseIterable, Identifiable {
     }
 
     /// UV repeats so tiling is visible on the preview geometry.
-    var uvRepeat: Float {
+    public var uvRepeat: Float {
         switch self {
         case .sphere: 2
         case .cube: 1
@@ -36,15 +36,24 @@ enum PreviewShape: String, CaseIterable, Identifiable {
 
 /// Real-time RealityKit preview of the derived material (albedo, normal, roughness, AO and
 /// assigned metalness) under image-based plus directional light, with orbit camera controls.
-struct MaterialPreview3D: View {
-    let material: DerivedMaterial
-    let shape: PreviewShape
-    var lighting: PreviewLighting = .builtIn(.studio)
+public struct MaterialPreview3D: View {
+    public let material: DerivedMaterial
+    public let shape: PreviewShape
+    public var lighting: PreviewLighting = .builtIn(.studio)
     /// UV repeats across the preview geometry, so tiling shows.
-    var tiling: Float = 2
+    public var tiling: Float = 2
     /// Preview-only displacement, wetness and wear (never exported).
-    var surface = PreviewSurface()
+    public var surface = PreviewSurface()
     @State private var scene = PreviewScene()
+
+    public init(material: DerivedMaterial, shape: PreviewShape, lighting: PreviewLighting = .builtIn(.studio),
+                tiling: Float = 2, surface: PreviewSurface = PreviewSurface()) {
+        self.material = material
+        self.shape = shape
+        self.lighting = lighting
+        self.tiling = tiling
+        self.surface = surface
+    }
 
     private var materialKey: MaterialKey {
         MaterialKey(
@@ -55,7 +64,7 @@ struct MaterialPreview3D: View {
         )
     }
 
-    var body: some View {
+    public var body: some View {
         RealityView { content in
             content.camera = .virtual
             scene.install(into: &content)
@@ -88,9 +97,10 @@ struct MaterialPreview3D: View {
 }
 
 @MainActor
-final class PreviewScene {
-    let root = Entity()
-    let model = ModelEntity()
+public final class PreviewScene {
+    public init() {}
+    public let root = Entity()
+    public let model = ModelEntity()
     private(set) var environment: EnvironmentResource?
     private var currentShape: PreviewShape?
     private var currentLighting: PreviewLighting = .builtIn(.studio)
@@ -98,13 +108,13 @@ final class PreviewScene {
     private var displaced = false
     private var installed = false
 
-    func install(into content: inout RealityViewCameraContent) {
+    public func install(into content: inout RealityViewCameraContent) {
         build()
         content.add(root)
         content.cameraTarget = model
     }
 
-    func build() {
+    public func build() {
         if !installed {
             installed = true
             model.name = "material-preview"
@@ -112,7 +122,11 @@ final class PreviewScene {
 
             let key = DirectionalLight()
             key.light.intensity = 3200
+            #if os(macOS)
             key.light.color = NSColor(calibratedRed: 1, green: 0.97, blue: 0.92, alpha: 1)
+            #else
+            key.light.color = UIColor(red: 1, green: 0.97, blue: 0.92, alpha: 1)
+            #endif
             key.shadow = DirectionalLightComponent.Shadow(maximumDistance: 4, depthBias: 1.5)
             key.look(at: .zero, from: SIMD3(-1.6, 2.2, 2.4), relativeTo: nil)
             root.addChild(key)
@@ -126,7 +140,7 @@ final class PreviewScene {
         }
     }
 
-    func setShape(_ shape: PreviewShape) {
+    public func setShape(_ shape: PreviewShape) {
         guard shape != currentShape else { return }
         currentShape = shape
         switch shape {
@@ -148,7 +162,7 @@ final class PreviewScene {
     }
 
     /// Switches the image-based light to a built-in sky or an imported HDRI (decoded off the main thread).
-    func setLighting(_ choice: PreviewLighting) async {
+    public func setLighting(_ choice: PreviewLighting) async {
         guard choice != currentLighting else { return }
         let resource: EnvironmentResource?
         switch choice {
@@ -165,7 +179,7 @@ final class PreviewScene {
         root.components.set(ImageBasedLightComponent(source: .single(resource), intensityExponent: 0.4))
     }
 
-    func apply(_ material: DerivedMaterial, shape: PreviewShape, tiling: Float? = nil,
+    public func apply(_ material: DerivedMaterial, shape: PreviewShape, tiling: Float? = nil,
                surface: PreviewSurface = PreviewSurface()) async {
         setShape(shape)
         let repeats = tiling ?? shape.uvRepeat
@@ -244,7 +258,7 @@ final class PreviewScene {
 extension PreviewScene {
     /// Offscreen render of the same scene (used by the snapshot harness; RealityView's Metal
     /// layer cannot be captured by drawing the view hierarchy).
-    static func renderSnapshot(
+    public static func renderSnapshot(
         _ material: DerivedMaterial, shape: PreviewShape, side: Int, background: CGColor
     ) async -> CGImage? {
         let scene = PreviewScene()

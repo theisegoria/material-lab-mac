@@ -5,33 +5,39 @@ import RealityKit
 import UniformTypeIdentifiers
 
 /// Preview-only adjustments of the 3D view. None of them change the derived maps or anything exported.
-struct PreviewSurface: Hashable, Sendable {
+public struct PreviewSurface: Hashable, Sendable {
     /// Displacement amplitude from the height map, in preview units (the sphere's radius is 0.5).
-    var displacement: Float = 0
+    public var displacement: Float = 0
     /// 0 dry to 1 soaked: darker albedo and a smoother (lower roughness) water film, pooling in cavities first.
-    var wetness: Float = 0
+    public var wetness: Float = 0
     /// 0 new to 1 worn: brightened, slightly polished edges from the convexity map and dirt in the cavities.
-    var wear: Float = 0
+    public var wear: Float = 0
 
-    static let displacementRange: ClosedRange<Float> = 0...0.15
+    public static let displacementRange: ClosedRange<Float> = 0...0.15
 
-    var isNeutral: Bool { displacement == 0 && wetness == 0 && wear == 0 }
-    var changesTextures: Bool { wetness > 0 || wear > 0 }
+    public init(displacement: Float = 0, wetness: Float = 0, wear: Float = 0) {
+        self.displacement = displacement
+        self.wetness = wetness
+        self.wear = wear
+    }
+
+    public var isNeutral: Bool { displacement == 0 && wetness == 0 && wear == 0 }
+    public var changesTextures: Bool { wetness > 0 || wear > 0 }
 }
 
 /// A built-in procedural sky or an HDRI the user imported (.hdr or .exr).
-enum PreviewLighting: Hashable, Sendable {
+public enum PreviewLighting: Hashable, Sendable {
     case builtIn(PreviewEnvironment)
     case custom(URL)
 
-    var title: String {
+    public var title: String {
         switch self {
         case .builtIn(let environment): environment.title
         case .custom(let url): url.deletingPathExtension().lastPathComponent
         }
     }
 
-    var symbol: String {
+    public var symbol: String {
         switch self {
         case .builtIn(let environment): environment.symbol
         case .custom: "photo.on.rectangle.angled"
@@ -40,16 +46,16 @@ enum PreviewLighting: Hashable, Sendable {
 }
 
 /// Imported HDRIs, copied into Application Support/Material Lab/Environments so they survive the original moving.
-enum CustomEnvironmentLibrary {
-    static var folder: URL { MaterialLibrary.appSupport.appendingPathComponent("Environments", isDirectory: true) }
-    static let extensions: Set<String> = ["hdr", "exr"]
+public enum CustomEnvironmentLibrary {
+    public static var folder: URL { MaterialLabPaths.applicationSupport.appendingPathComponent("Environments", isDirectory: true) }
+    public static let extensions: Set<String> = ["hdr", "exr"]
 
-    static var contentTypes: [UTType] {
+    public static var contentTypes: [UTType] {
         [UTType(filenameExtension: "hdr"), UTType(filenameExtension: "exr"), UTType("com.ilm.openexr-image")]
             .compactMap { $0 }
     }
 
-    static func list() -> [URL] {
+    public static func list() -> [URL] {
         let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil,
                                                                   options: [.skipsHiddenFiles])) ?? []
         return items.filter { extensions.contains($0.pathExtension.lowercased()) }
@@ -57,7 +63,7 @@ enum CustomEnvironmentLibrary {
     }
 
     /// Copies an HDRI in (after checking it decodes) and returns the library copy.
-    static func importFile(_ url: URL) throws -> URL {
+    public static func importFile(_ url: URL) throws -> URL {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard extensions.contains(url.pathExtension.lowercased()) else { throw CustomEnvironmentError.unsupported }
@@ -75,13 +81,13 @@ enum CustomEnvironmentLibrary {
     }
 
     /// Removes Material Lab's copy (the file the user imported from is untouched).
-    static func remove(_ url: URL) {
+    public static func remove(_ url: URL) {
         guard url.deletingLastPathComponent().standardizedFileURL == folder.standardizedFileURL else { return }
         try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
     }
 
     /// Decodes the HDRI keeping floating-point values, capped at 4096 px wide for preview lighting.
-    static func loadImage(_ url: URL) -> CGImage? {
+    public static func loadImage(_ url: URL) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldAllowFloat: true] as CFDictionary)
         else { return nil }
         let options = [kCGImageSourceShouldAllowFloat: true, kCGImageSourceShouldCacheImmediately: true] as CFDictionary
@@ -100,9 +106,9 @@ enum CustomEnvironmentLibrary {
     }
 }
 
-enum CustomEnvironmentError: LocalizedError {
+public enum CustomEnvironmentError: LocalizedError {
     case unsupported, unreadable
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
         case .unsupported: String(localized: "Choose a Radiance HDR (.hdr) or OpenEXR (.exr) panorama.")
         case .unreadable: String(localized: "This file could not be decoded as an HDR image.")
@@ -111,16 +117,16 @@ enum CustomEnvironmentError: LocalizedError {
 }
 
 /// Vertex data for a tessellated, height-displaced preview shape (built off the main thread).
-struct PreviewMeshData: Sendable {
-    var positions: [SIMD3<Float>] = []
-    var normals: [SIMD3<Float>] = []
-    var uvs: [SIMD2<Float>] = []
-    var tangents: [SIMD3<Float>] = []
-    var bitangents: [SIMD3<Float>] = []
-    var indices: [UInt32] = []
+public struct PreviewMeshData: Sendable {
+    public var positions: [SIMD3<Float>] = []
+    public var normals: [SIMD3<Float>] = []
+    public var uvs: [SIMD2<Float>] = []
+    public var tangents: [SIMD3<Float>] = []
+    public var bitangents: [SIMD3<Float>] = []
+    public var indices: [UInt32] = []
 
     @MainActor
-    func makeMesh() throws -> MeshResource {
+    public func makeMesh() throws -> MeshResource {
         var descriptor = MeshDescriptor(name: "displaced-preview")
         descriptor.positions = MeshBuffers.Positions(positions)
         descriptor.normals = MeshBuffers.Normals(normals)
@@ -132,10 +138,10 @@ struct PreviewMeshData: Sendable {
     }
 }
 
-enum PreviewGeometry {
+public enum PreviewGeometry {
     /// A plane (1.15 × 1.15, +Y up) or sphere (radius 0.5) tessellated finely enough to show the height map, displaced
     /// along the surface normal by `(height − 0.5) × scale`. The height repeats `tiling` times, as the textures do.
-    static func displaced(_ shape: PreviewShape, height: MaterialMapData, scale: Float, tiling: Float) -> PreviewMeshData? {
+    public static func displaced(_ shape: PreviewShape, height: MaterialMapData, scale: Float, tiling: Float) -> PreviewMeshData? {
         guard height.format == .r16Linear, height.width > 1, height.height > 1, shape != .cube else { return nil }
         let columns = shape == .sphere ? 256 : 220
         let rows = shape == .sphere ? 128 : 220
@@ -250,7 +256,7 @@ enum PreviewGeometry {
 }
 
 /// Preview-only weathering of the albedo and roughness (wetness and edge wear). Data maps are never modified.
-enum PreviewWeathering {
+public enum PreviewWeathering {
     private static let srgbToLinear: [Float] = (0..<256).map { value in
         let c = Float(value) / 255
         return c <= 0.04045 ? c / 12.92 : powf((c + 0.055) / 1.055, 2.4)
@@ -262,7 +268,7 @@ enum PreviewWeathering {
         return UInt8(max(0, min(255, (s * 255).rounded())))
     }
 
-    static func apply(_ material: DerivedMaterial, wetness: Float, wear: Float) -> (albedo: CGImage?, roughness: CGImage?) {
+    public static func apply(_ material: DerivedMaterial, wetness: Float, wear: Float) -> (albedo: CGImage?, roughness: CGImage?) {
         guard let albedo = material.maps[.albedo], albedo.format != .r16Linear else { return (nil, nil) }
         let width = albedo.width, height = albedo.height
         func matching(_ kind: MaterialMapKind) -> MaterialMapData? {

@@ -1,0 +1,217 @@
+// Licensed under the Apache License 2.0 (LICENSE, NOTICE).
+import CoreGraphics
+import Foundation
+import ImageIO
+import Testing
+import UniformTypeIdentifiers
+@testable import MaterialLabKit
+
+/// Writes a deterministic, tileable test photo (layered sine relief with colour variation) as a PNG.
+func makeTestImage(size: Int, seed: Double = 1, in folder: URL) throws -> URL {
+    var pixels = [UInt8](repeating: 255, count: size * size * 4)
+    for y in 0..<size {
+        for x in 0..<size {
+            let u = Double(x) / Double(size) * 2 * .pi, v = Double(y) / Double(size) * 2 * .pi
+            let h = 0.5 + 0.18 * sin(3 * u + seed) * cos(2 * v) + 0.12 * sin(11 * u + 7 * v + seed) + 0.06 * cos(23 * v - 5 * u)
+            let i = (y * size + x) * 4
+            pixels[i] = UInt8(max(0, min(255, (h * 0.95 + 0.04) * 255)))
+            pixels[i + 1] = UInt8(max(0, min(255, h * 0.85 * 255)))
+            pixels[i + 2] = UInt8(max(0, min(255, h * 0.72 * 255)))
+        }
+    }
+    let provider = CGDataProvider(data: Data(pixels) as CFData)!
+    let image = CGImage(width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size * 4,
+                        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+    let url = folder.appendingPathComponent("test-\(size)-\(Int(seed)).png")
+    let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, image, nil)
+    #expect(CGImageDestinationFinalize(destination))
+    return url
+}
+
+func temporaryFolder() throws -> URL {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("MaterialLabKitTests-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    return url
+}
+
+struct DerivationTests {
+    @Test func derivesEveryMapThroughTheBridgeAtTheRequestedSize() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let image = try makeTestImage(size: 300, in: folder)
+        var recipe = MaterialEngine.defaultRecipe(for: .stone)
+        recipe.bentNormalEnabled = true
+        let progress = ProgressLog()
+        let material = try await MaterialEngine.derive(source: MaterialSource(imageURL: image), recipe: recipe, size: 256) {
+            progress.append($0)
+        }
+        for kind: MaterialMapKind in [.albedo, .height, .normal, .roughness, .ao, .cavity, .convexity, .slope, .edge, .bentNormal] {
+            let map = try #require(material.maps[kind], "missing \(kind)")
+            #expect(map.width == 256 && map.height == 256)
+            #expect(material.previews[kind] != nil)
+        }
+        #expect(material.maps[.orm] == nil, "no ORM without assigned metalness")
+        #expect(material.working.size == 256)
+        #expect(material.relief.rmsSlope > 0)
+        #expect(progress.values.last == 1)
+        #expect(progress.values == progress.values.sorted(), "progress only moves forward")
+    }
+
+    @Test func sameInputGivesIdenticalMapsAndBundleValidates() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let image = try makeTestImage(size: 256, in: folder)
+        let source = MaterialSource(imageURL: image)
+        let recipe = MaterialEngine.defaultRecipe(for: .stone)
+        let a = try await MaterialEngine.derive(source: source, recipe: recipe, size: 256)
+        let b = try await MaterialEngine.derive(source: source, recipe: recipe, size: 256)
+        #expect(a.maps[.height]?.bytes == b.maps[.height]?.bytes)
+        #expect(a.maps[.normal]?.bytes == b.maps[.normal]?.bytes)
+        let bundle = try MaterialBundle.export(a, into: folder)
+        for name in ["manifest.json", "albedo.png", "height.png", "normal.png", "roughness.png", "ao.png"] {
+            #expect(FileManager.default.fileExists(atPath: bundle.appendingPathComponent(name).path), "\(name)")
+        }
+        // The bundle reads back through the core's own reader (used by layers, variants and large tiles).
+        let session = try ComposePreviewSession(bundle: bundle)
+        #expect(session.size == 256)
+        #expect(session.albedo != nil)
+    }
+
+    @Test func cancellationStopsTheCoreAndThrows() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let image = try makeTestImage(size: 512, in: folder)
+        let source = MaterialSource(imageURL: image)
+        let started = Date()
+        let task = Task {
+            try await MaterialEngine.derive(source: source, recipe: MaterialEngine.defaultRecipe(for: .stone), size: 2048)
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        task.cancel()
+        await #expect(throws: MaterialEngineError.self) { _ = try await task.value }
+        // A 2K derivation takes seconds; a cancelled one returns at the core's next checkpoint.
+        #expect(Date().timeIntervalSince(started) < 10)
+    }
+
+    @Test @MainActor func documentDerivesAndCancels() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let document = MaterialDocument(imageURL: try makeTestImage(size: 256, in: folder))
+        document.outputSize = 256
+        #expect(document.state == .ready)
+        await document.derive()
+        #expect(document.state == .derived)
+        #expect(document.material?.maps[.albedo] != nil)
+        let bundle = try document.writeBundle(into: folder)
+        #expect(bundle.pathExtension == "pbrmaterial")
+    }
+}
+
+final class ProgressLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [Float] = []
+    func append(_ value: Float) { lock.lock(); stored.append(value); lock.unlock() }
+    var values: [Float] { lock.lock(); defer { lock.unlock() }; return stored }
+}
+
+struct RecipeTests {
+    @Test func recipeRoundTripsThroughJSON() throws {
+        var recipe = MaterialEngine.defaultRecipe(for: .coatedMetal)
+        recipe.heightStrength = 0.31
+        recipe.heightPolarity = -1
+        recipe.assignedMetalnessEnabled = true
+        recipe.assignedMetalness = 0.8
+        recipe.seamlessBlend = 0.1
+        recipe.seamlessMode = .blend
+        recipe.albedoRepair = .quilt
+        recipe.tileMetres = 2.5
+        recipe.normalYDown = true
+        let data = try JSONEncoder().encode(recipe)
+        let decoded = try JSONDecoder().decode(MaterialRecipe.self, from: data)
+        #expect(decoded == recipe)
+    }
+
+    @Test func oldRecipesDecodeOnTheirPresetDefaults() throws {
+        let json = #"{"preset":"stone","heightStrength":0.4}"#
+        let decoded = try JSONDecoder().decode(MaterialRecipe.self, from: Data(json.utf8))
+        var expected = MaterialEngine.defaultRecipe(for: .stone)
+        expected.heightStrength = 0.4
+        #expect(decoded == expected)
+    }
+
+    @Test func outOfRangeValuesAreClamped() throws {
+        let json = #"{"preset":"flat","tileMetres":500,"midReliefShare":-3}"#
+        let decoded = try JSONDecoder().decode(MaterialRecipe.self, from: Data(json.utf8))
+        #expect(decoded.tileMetres == MaterialRecipe.Range.tileMetres.upperBound)
+        #expect(decoded.midReliefShare == 0)
+    }
+
+    @Test func sectionResetRestoresOnlyItsValues() {
+        let baseline = MaterialEngine.defaultRecipe(for: .stone)
+        var recipe = baseline
+        recipe.heightStrength = 0.45
+        recipe.roughnessBase = 0.1
+        #expect(recipe.differs(from: baseline, in: [\.heightStrength]))
+        recipe.reset([\.heightStrength], to: baseline)
+        #expect(recipe.heightStrength == baseline.heightStrength)
+        #expect(recipe.roughnessBase == 0.1)
+    }
+}
+
+struct ComposeTests {
+    /// Two small derived bundles to compose.
+    func bundles(in folder: URL) async throws -> (URL, URL) {
+        let recipe = MaterialEngine.defaultRecipe(for: .stone)
+        let a = try await MaterialEngine.derive(source: MaterialSource(imageURL: try makeTestImage(size: 128, seed: 1, in: folder)),
+                                                recipe: recipe, size: 128)
+        let b = try await MaterialEngine.derive(source: MaterialSource(imageURL: try makeTestImage(size: 128, seed: 5, in: folder)),
+                                                recipe: recipe, size: 128)
+        let first = folder.appendingPathComponent("a", isDirectory: true), second = folder.appendingPathComponent("b", isDirectory: true)
+        try FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+        return (try MaterialBundle.export(a, into: first), try MaterialBundle.export(b, into: second))
+    }
+
+    @Test func layerVariantAndLargeTileWriteBundles() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (base, top) = try await bundles(in: folder)
+
+        let session = try LayerPreviewSession(base: base, top: top)
+        var params = LayerParameters(mask: .noise)
+        params.threshold = 0.5
+        let weights = try session.weights(params)
+        #expect(weights.width == 128)
+        let coverage = LayerPreviewSession.coverage(of: weights)
+        #expect(coverage > 0.05 && coverage < 0.95)
+        params.invert = true
+        let inverted = LayerPreviewSession.coverage(of: try session.weights(params))
+        #expect(abs((coverage + inverted) - 1) < 0.1, "inverting swaps where the top appears")
+
+        let layered = folder.appendingPathComponent("layered.pbrmaterial", isDirectory: true)
+        try MaterialComposer.layer(base: base, top: top, parameters: params, output: layered)
+        #expect(FileManager.default.fileExists(atPath: layered.appendingPathComponent("manifest.json").path))
+
+        let preview = try ComposePreviewSession(bundle: base)
+        let drawn = try preview.variant(VariantParameters(seed: 7))
+        #expect(drawn.albedo.width == 128)
+        let variant = MaterialComposer.outputURL(beside: base, suffix: "variant 7")
+        try MaterialComposer.variant(of: base, parameters: VariantParameters(seed: 7), output: variant)
+        let manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: variant.appendingPathComponent("manifest.json"))) as? [String: Any]
+        #expect(manifest?["variant"] != nil)
+
+        let large = MaterialComposer.outputURL(beside: base, suffix: "2x2")
+        try MaterialComposer.largeTile(of: base, parameters: LargeTileParameters(tiles: 2, seed: 3), output: large)
+        let largePreview = try ComposePreviewSession(bundle: large)
+        #expect(largePreview.size == 256)
+        #expect(LargeTileParameters(tiles: 4).outputSize(forSource: 4096) == nil)
+    }
+
+    @Test func missingBundleReportsAnError() {
+        #expect(throws: MaterialComposer.ComposeError.self) {
+            _ = try ComposePreviewSession(bundle: URL(fileURLWithPath: "/nonexistent/x.pbrmaterial"))
+        }
+    }
+}

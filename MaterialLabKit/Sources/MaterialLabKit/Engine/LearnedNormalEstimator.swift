@@ -1,3 +1,4 @@
+import MaterialLabCore
 import Accelerate
 import CoreGraphics
 import CoreML
@@ -6,14 +7,14 @@ import CryptoKit
 import Foundation
 
 /// Errors from installing, loading or running the learned normal estimator.
-enum LearnedNormalError: LocalizedError {
+public enum LearnedNormalError: LocalizedError {
     case notInstalled
     case unsupportedFile(String)
     case contractMismatch(String)
     case unexpectedOutput(String)
     case cancelled
 
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
         case .notInstalled:
             "Learned geometry needs the MoGe-2 normal model. Install it in Settings (⌘,) or set Learned geometry to 0."
@@ -29,17 +30,17 @@ enum LearnedNormalError: LocalizedError {
     }
 }
 
-enum LearnedComputeUnits: String, Sendable {
+public enum LearnedComputeUnits: String, Sendable {
     case all
     case cpuOnly = "cpu_only"
 
-    var mlValue: MLComputeUnits { self == .all ? .all : .cpuOnly }
-    var title: String { L(englishTitle) }
-    var englishTitle: String { self == .all ? "All (Neural Engine, GPU, CPU)" : "CPU only" }
+    public var mlValue: MLComputeUnits { self == .all ? .all : .cpuOnly }
+    public var title: String { L(englishTitle) }
+    public var englishTitle: String { self == .all ? "All (Neural Engine, GPU, CPU)" : "CPU only" }
 }
 
 /// Where the active model came from, in resolution order.
-enum LearnedModelOrigin: String, Sendable {
+public enum LearnedModelOrigin: String, Sendable {
     /// Installed by the user into Application Support (takes precedence).
     case installed
     /// Shipped inside the app at Contents/Resources/Models.
@@ -49,60 +50,60 @@ enum LearnedModelOrigin: String, Sendable {
 }
 
 /// Identity of an installed, contract-validated model.
-struct LearnedModelInfo: Sendable, Equatable {
-    let origin: LearnedModelOrigin
-    let compiledURL: URL
+public struct LearnedModelInfo: Sendable, Equatable {
+    public let origin: LearnedModelOrigin
+    public let compiledURL: URL
     /// Basename of the file the user installed (e.g. MoGe2Normals.mlpackage).
-    let modelFile: String
-    let weightsSHA256: String
-    let mogeCommit: String
-    let version: String
-    let installedAt: Date
+    public let modelFile: String
+    public let weightsSHA256: String
+    public let mogeCommit: String
+    public let version: String
+    public let installedAt: Date
 
     /// Stable identity used in the guide-normal cache key.
-    var identity: String {
+    public var identity: String {
         "\(origin.rawValue)|\(weightsSHA256)|\(modelFile)|\(installedAt.timeIntervalSinceReferenceDate)"
     }
 }
 
 /// Guide normals for one working image, ready for PBRLabInput.guide_normal_rgba8.
-struct GuideNormals: @unchecked Sendable {
-    let rgba8: Data
-    let size: Int
-    let workResolution: Int
-    let tiles: Int
+public struct GuideNormals: @unchecked Sendable {
+    public let rgba8: Data
+    public let size: Int
+    public let workResolution: Int
+    public let tiles: Int
     /// Tiling contract name (docs/LEARNED_NORMALS.md), from the core's PBRLabGuideTiler.
-    let tiling: String
-    let sha256: String
-    let computeUnits: LearnedComputeUnits
-    let model: LearnedModelInfo
-    let inferenceDuration: TimeInterval
-    let wasCached: Bool
+    public let tiling: String
+    public let sha256: String
+    public let computeUnits: LearnedComputeUnits
+    public let model: LearnedModelInfo
+    public let inferenceDuration: TimeInterval
+    public let wasCached: Bool
     /// A quick single-tile estimate shown while the full-quality field is computed; never exported.
-    var isCoarse = false
+    public var isCoarse = false
 }
 
 /// Learned-inference progress for the UI: passes done, total, and an estimate of the time left.
-struct LearnedProgress: Sendable, Equatable {
-    var pass: Int
-    var passes: Int
-    var remaining: TimeInterval?
-    var coarse: Bool
-    var fraction: Float { passes == 0 ? 0 : Float(pass) / Float(passes) }
+public struct LearnedProgress: Sendable, Equatable {
+    public var pass: Int
+    public var passes: Int
+    public var remaining: TimeInterval?
+    public var coarse: Bool
+    public var fraction: Float { passes == 0 ? 0 : Float(pass) / Float(passes) }
 }
 
 /// Runs the Material Lab learned-normal contract (docs/LEARNED_NORMALS.md) through Core ML; the core's
 /// PBRLabGuideTiler prepares every model input and folds the predictions back, so the CLI and both apps agree.
 /// Thread-safe; loaded models and results are reused across derivations.
-final class LearnedNormalEstimator: @unchecked Sendable {
-    static let shared = LearnedNormalEstimator()
+public final class LearnedNormalEstimator: @unchecked Sendable {
+    public static let shared = LearnedNormalEstimator()
 
-    static let contract = "tangent_normals_plus_y_v1"
-    static let estimatorName = "moge-2-vits-normal"
-    static let tile = Int(PBRLAB_GUIDE_TILE)
+    public static let contract = "tangent_normals_plus_y_v1"
+    public static let estimatorName = "moge-2-vits-normal"
+    public static let tile = Int(PBRLAB_GUIDE_TILE)
 
-    static var modelsDirectory: URL {
-        MaterialLibrary.appSupport.appendingPathComponent("Models", isDirectory: true)
+    public static var modelsDirectory: URL {
+        MaterialLabPaths.applicationSupport.appendingPathComponent("Models", isDirectory: true)
     }
 
     private static var installRecordURL: URL {
@@ -119,22 +120,22 @@ final class LearnedNormalEstimator: @unchecked Sendable {
     private var loadedModels: [String: MLModel] = [:]
     private var cache: [(key: String, value: GuideNormals)] = []
 
-    var model: LearnedModelInfo? {
+    public var model: LearnedModelInfo? {
         lock.lock(); defer { lock.unlock() }
         return installed
     }
 
-    var computeUnits: LearnedComputeUnits {
+    public var computeUnits: LearnedComputeUnits {
         get { lock.lock(); defer { lock.unlock() }; return units }
         set { lock.lock(); units = newValue; lock.unlock() }
     }
 
     // MARK: - Installation
 
-    static let environmentKey = "MATERIAL_LAB_MOGE_MODEL"
+    public static let environmentKey = "MATERIAL_LAB_MOGE_MODEL"
 
     /// The compiled model shipped in the app bundle (Contents/Resources/Models/*.mlmodelc), if any.
-    static var bundledModelURL: URL? {
+    public static var bundledModelURL: URL? {
         guard let folder = Bundle.main.resourceURL?.appendingPathComponent("Models", isDirectory: true),
               let contents = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
         else { return nil }
@@ -145,7 +146,7 @@ final class LearnedNormalEstimator: @unchecked Sendable {
     /// Resolves the active model in order: user-installed (Application Support), the built-in bundle
     /// resource, then MATERIAL_LAB_MOGE_MODEL. Returns nil (not an error) when none exists; throws only
     /// when every candidate that exists failed validation.
-    func resolveModel() async throws -> LearnedModelInfo? {
+    public func resolveModel() async throws -> LearnedModelInfo? {
         var firstError: Error?
         do {
             if let info = try loadInstalledRecord() { setInstalled(info); return info }
@@ -211,7 +212,7 @@ final class LearnedNormalEstimator: @unchecked Sendable {
     }
 
     /// Copies (compiling if needed) a model into Application Support, validates it and makes it current.
-    func install(from source: URL) async throws -> LearnedModelInfo {
+    public func install(from source: URL) async throws -> LearnedModelInfo {
         let fm = FileManager.default
         let ext = source.pathExtension.lowercased()
         guard ext == "mlpackage" || ext == "mlmodelc" else {
@@ -249,13 +250,13 @@ final class LearnedNormalEstimator: @unchecked Sendable {
     }
 
     /// Removes the user-installed model; call resolveModel() afterwards to fall back to a built-in one.
-    func uninstall() {
+    public func uninstall() {
         removeInstalledFiles()
         setInstalled(nil)
     }
 
     /// Makes no model active without touching any files (used by the snapshot harness).
-    func deactivate() { setInstalled(nil) }
+    public func deactivate() { setInstalled(nil) }
 
     private func removeInstalledFiles() {
         let fm = FileManager.default
@@ -302,7 +303,7 @@ final class LearnedNormalEstimator: @unchecked Sendable {
 
     /// Loads (once per compute-unit setting) the Core ML model; the first Neural Engine load can take seconds.
     @discardableResult
-    func prepare() throws -> MLModel {
+    public func prepare() throws -> MLModel {
         loadLock.lock()
         defer { loadLock.unlock() }
         lock.lock()
@@ -322,7 +323,7 @@ final class LearnedNormalEstimator: @unchecked Sendable {
 
     // MARK: - Inference
 
-    func cachedGuide(sourceSHA256: String, wrap: Bool, coarse: Bool = false) -> GuideNormals? {
+    public func cachedGuide(sourceSHA256: String, wrap: Bool, coarse: Bool = false) -> GuideNormals? {
         lock.lock(); defer { lock.unlock() }
         guard let info = installed else { return nil }
         let key = Self.cacheKey(source: sourceSHA256, model: info, units: units, wrap: wrap, coarse: coarse)
@@ -332,7 +333,7 @@ final class LearnedNormalEstimator: @unchecked Sendable {
     /// Guide normals for a square sRGB RGBA8 working image. Cached per (source hash, model, compute units),
     /// so recipe edits never re-run inference. `progress` reports passes and time left on a miss.
     /// `coarse` tiles a 518² downscale (one tile, two passes) for an immediate preview; the full field follows.
-    func guideNormals(
+    public func guideNormals(
         rgba: Data, size: Int, sourceSHA256: String, wrap: Bool, coarse: Bool = false,
         shouldContinue: () -> Bool,
         progress: (LearnedProgress) -> Void
@@ -353,7 +354,9 @@ final class LearnedNormalEstimator: @unchecked Sendable {
         guard shouldContinue() else { throw LearnedNormalError.cancelled }
         // Timed after loading: the figure reported is tiling + inference + encoding.
         let started = Date()
-        let tilerSize = coarse ? min(size, Self.tile) : size
+        // The tiler takes sources up to 4096 (its working size is at most 2072): an 8K derivation feeds it a 4096
+        // copy and the guide is finished at full size, as the CLI does.
+        let tilerSize = coarse ? min(size, Self.tile) : min(size, 4096)
         let tilerInput = coarse && tilerSize < size ? try Self.downscale(rgba, from: size, to: tilerSize) : rgba
         guard let tiler = tilerInput.withUnsafeBytes({ raw in
             PBRLabGuideTilerCreate(raw.bindMemory(to: UInt8.self).baseAddress, tilerSize * 4, UInt32(tilerSize), wrap ? 1 : 0)
@@ -417,7 +420,7 @@ final class LearnedNormalEstimator: @unchecked Sendable {
     }
 
     /// Drops cached guide normals (the loaded model stays warm).
-    func clearCache() {
+    public func clearCache() {
         lock.lock(); cache.removeAll(); lock.unlock()
     }
 
@@ -476,7 +479,7 @@ final class LearnedNormalEstimator: @unchecked Sendable {
     }
 
     /// Linear RGBA8 display image of guide normals.
-    static func previewMap(_ guide: GuideNormals) -> MaterialMapData {
+    public static func previewMap(_ guide: GuideNormals) -> MaterialMapData {
         MaterialMapData(width: guide.size, height: guide.size, rowBytes: guide.size * 4,
                         format: .rgba8Linear, bytes: guide.rgba8)
     }
