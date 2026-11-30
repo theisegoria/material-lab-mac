@@ -1,3 +1,4 @@
+import MaterialLabKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -65,6 +66,28 @@ struct ContentView: View {
         }
         .sheet(isPresented: $store.showExportSheet) { ExportSheet(store: store) }
         .sheet(isPresented: $store.showWelcome) { WelcomeSheet() }
+        .sheet(item: $store.composeSheet) { sheet in
+            switch sheet {
+            case .variant(let bundle, let title):
+                VariantSheet(bundle: bundle, title: title) { parameters in
+                    try await store.compose(named: "variant \(parameters.seed)", from: bundle) { output in
+                        try MaterialComposer.variant(of: bundle, parameters: parameters, output: output)
+                    }
+                }
+            case .largeTile(let bundle, _):
+                LargeTileSheet(bundle: bundle) { parameters in
+                    try await store.compose(named: "\(parameters.tiles)x\(parameters.tiles)", from: bundle) { output in
+                        try MaterialComposer.largeTile(of: bundle, parameters: parameters, output: output)
+                    }
+                }
+            case .layer(let bundle, let title, let candidates):
+                LayerSheet(base: bundle, baseTitle: title, candidates: candidates) { top, parameters, mask in
+                    try await store.compose(named: "layered", from: bundle) { output in
+                        try MaterialComposer.layer(base: bundle, top: top, parameters: parameters, maskImage: mask, output: output)
+                    }
+                }
+            }
+        }
         .onChange(of: store.batchQueueRequest) { openWindow(id: "batch-queue") }
         .sheet(item: $store.metadataEditorSource, onDismiss: {
             store.presentNextMetadataEditor()

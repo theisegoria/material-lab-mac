@@ -1,3 +1,4 @@
+import MaterialLabKit
 import AppKit
 import Foundation
 
@@ -108,7 +109,7 @@ extension MaterialLabStore {
                 category: "watch folder", origin: .imported, reviewStatus: "unreviewed",
                 originalEnvelopeURL: nil
             )
-            return BatchItem(source: source, recipe: recipe, destination: output, formats: formats, origin: .watchFolder)
+            return BatchItem(source: source, recipe: recipe, destination: output, formats: formats, size: exportSize, origin: .watchFolder)
         }
         watchSettings = settings
         enqueueBatch(items)

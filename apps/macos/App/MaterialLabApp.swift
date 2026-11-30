@@ -1,3 +1,4 @@
+import MaterialLabKit
 import AppKit
 import SwiftUI
 import TipKit
@@ -19,6 +20,7 @@ struct MaterialLabApp: App {
     var body: some Scene {
         Window("Material Lab", id: "main") {
             ContentView(store: store)
+                .materialLabTint()
                 .frame(minWidth: 1080, minHeight: 700)
                 .task {
                     store.bootstrap()
@@ -28,7 +30,7 @@ struct MaterialLabApp: App {
                     if !WelcomeSheet.hasBeenShown { store.showWelcome = true }
                 }
         }
-        .defaultSize(width: 1440, height: 900)
+        .defaultSize(width: 1360, height: 820)
 
         WindowGroup("Material", id: "source-viewer", for: String.self) { $sourceID in
             if let sourceID { SourceViewerWindow(store: store, sourceID: sourceID) }
@@ -64,7 +66,7 @@ struct MaterialLabApp: App {
                     .disabled(store.currentMaterial == nil)
             }
             CommandMenu("Material") {
-                Button("Derive Maps") { store.deriveSelected() }
+                Button("Derive Maps") { store.deriveSelected(announce: true) }
                     .keyboardShortcut("r")
                     .disabled(!store.canDerive)
                 Toggle("Live Update", isOn: $store.autoDerive)
@@ -78,10 +80,20 @@ struct MaterialLabApp: App {
                 Button("Reset Recipe to Preset") { store.resetRecipe() }
                     .disabled(store.selectedSource == nil)
                 Divider()
+                Button("Make Variant…") { store.requestVariant() }
+                    .keyboardShortcut("v", modifiers: [.command, .option])
+                    .disabled(!store.canCompose)
+                Button("Large Tile…") { store.requestLargeTile() }
+                    .keyboardShortcut("t", modifiers: [.command, .option])
+                    .disabled(!store.canCompose)
+                Button("Layer Materials…") { store.requestLayer() }
+                    .keyboardShortcut("l", modifiers: [.command, .option])
+                    .disabled(!store.canCompose)
+                Divider()
                 Button("Batch Export Eligible Sources…") { store.batchDeriveVisible() }
                     .disabled(store.isBatching || store.eligibleBatchSources.isEmpty)
                 BatchQueueCommand()
-                if store.isDeriving || store.isBatching {
+                if store.isDeriving || store.isBatching || store.isExporting {
                     Button("Cancel") { store.cancel() }
                         .keyboardShortcut(".")
                 }
@@ -111,6 +123,7 @@ struct MaterialLabApp: App {
         }
         Settings {
             MaterialLabSettings(learned: store.learned)
+                .materialLabTint()
         }
     }
 }

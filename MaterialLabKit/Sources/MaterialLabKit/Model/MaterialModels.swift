@@ -123,8 +123,6 @@ public struct MaterialRecipe: Equatable, Sendable {
     /// Flat prior only: fine unevenness of a painted or coated surface.
     public var substrateRelief: Float = 0
 
-    public init() {}
-
     /// Authored height or normals supply the geometry, so learned inference is skipped.
     public var hasAuthoredGeometry: Bool { heightOverrideURL != nil || normalMapURL != nil }
 
@@ -158,6 +156,11 @@ public struct MaterialRecipe: Equatable, Sendable {
     }
 
     public var normalConvention: String { normalYDown ? "-Y" : "+Y" }
+}
+
+public extension MaterialRecipe {
+    /// Every field at its declared default (no side inputs, flat prior).
+    static var empty: MaterialRecipe { MaterialRecipe() }
 }
 
 /// A named recipe the user saved to reuse on other sources (relief mask and height override are per source and

@@ -30,6 +30,7 @@ public enum MLTheme {
         public static let deriveButtonMinWidth: CGFloat = 132
         public static let numericField: CGFloat = 56
         public static let layerPreview: CGFloat = 220
+        public static let layerSwatch: CGFloat = 148
         public static let modifiedDot: CGFloat = 6
     }
 

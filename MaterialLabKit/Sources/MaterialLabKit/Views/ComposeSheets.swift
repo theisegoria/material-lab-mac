@@ -567,9 +567,9 @@ struct LayerPreview: View {
 
     var body: some View {
         HStack(spacing: MLTheme.Spacing.s) {
-            swatch(base, title: "Base")
-            swatch(top, title: "Top")
-            swatch(weights, title: "Mask", busy: busy)
+            swatch(base, title: "Base", placeholder: nil)
+            swatch(top, title: "Top", placeholder: "Choose below")
+            swatch(weights, title: "Mask", busy: busy, placeholder: top == nil ? "Needs a top layer" : nil)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, MLTheme.Spacing.xxs)
@@ -577,7 +577,8 @@ struct LayerPreview: View {
         .accessibilityLabel("Layer preview: base, top and mask")
     }
 
-    private func swatch(_ image: CGImage?, title: LocalizedStringKey, busy: Bool = false) -> some View {
+    private func swatch(_ image: CGImage?, title: LocalizedStringKey, busy: Bool = false,
+                        placeholder: LocalizedStringKey?) -> some View {
         VStack(spacing: MLTheme.Spacing.xxs) {
             ZStack {
                 RoundedRectangle(cornerRadius: MLTheme.Radius.thumbnail, style: .continuous)
@@ -590,13 +591,23 @@ struct LayerPreview: View {
                         .clipShape(RoundedRectangle(cornerRadius: MLTheme.Radius.thumbnail, style: .continuous))
                 } else if busy {
                     ProgressView().controlSize(.small)
+                } else if let placeholder {
+                    VStack(spacing: MLTheme.Spacing.xxs) {
+                        Image(systemName: "square.dashed")
+                            .font(.title3)
+                            .foregroundStyle(.tertiary)
+                        Text(placeholder)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(MLTheme.Spacing.xs)
                 } else {
-                    Image(systemName: "questionmark.square.dashed")
-                        .font(.title2)
-                        .foregroundStyle(.tertiary)
+                    ProgressView().controlSize(.small)
                 }
             }
             .aspectRatio(1, contentMode: .fit)
+            .frame(maxWidth: MLTheme.Size.layerSwatch)
             Text(title).font(.caption).foregroundStyle(.secondary)
         }
     }

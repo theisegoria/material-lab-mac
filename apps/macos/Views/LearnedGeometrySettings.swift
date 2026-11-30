@@ -1,3 +1,4 @@
+import MaterialLabKit
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -10,6 +11,9 @@ struct MaterialLabSettings: View {
         TabView {
             Tab("Learned Geometry", systemImage: "sparkles") {
                 LearnedGeometrySettings(learned: learned)
+            }
+            Tab("Sounds", systemImage: "speaker.wave.2") {
+                SoundSettingsForm(appName: "Material Lab")
             }
         }
         .frame(width: 520, height: 560)
