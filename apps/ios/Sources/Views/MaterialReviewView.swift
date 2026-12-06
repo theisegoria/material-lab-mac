@@ -60,7 +60,17 @@ struct MaterialReviewView: View {
     @State private var exportingFolder = false
     @State private var composeRequest: ComposeRequest?
     @State private var isStaging = false
+    @State private var captureShare: ExportTargetsSheet.ShareRequest?
+    @State private var showPresetPicker = false
+    /// The label of the capture offered over Handoff, while it is offered.
+    @State private var handoffLabel: String?
     @FocusState private var focusedField: Field?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Export card rows: side by side, stacked at accessibility text sizes so no label truncates.
+    private var exportRowLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+    }
 
     private enum Field { case label, category }
 
@@ -138,6 +148,34 @@ struct MaterialReviewView: View {
             }
             .presentationDetents([.large])
         }
+        .sheet(isPresented: $showPresetPicker) {
+            NavigationStack {
+                MaterialPresetPicker(store: store)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel", systemImage: "xmark") { showPresetPicker = false }
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $captureShare) { request in
+            ActivityView(items: request.items) {
+                try? FileManager.default.removeItem(at: request.staging)
+                captureShare = nil
+            }
+            .presentationDetents([.medium, .large])
+            .ignoresSafeArea()
+        }
+        .onDisappear {
+            ContinueOnMac.shared.stop()
+            handoffLabel = nil
+        }
+        .onChange(of: store.hasExportableMaps) {
+            // A new derivation supersedes the offered capture.
+            ContinueOnMac.shared.stop()
+            handoffLabel = nil
+        }
         .sheet(item: $composeRequest) { request in
             composeSheet(request)
                 .presentationDetents([.large])
@@ -169,6 +207,10 @@ struct MaterialReviewView: View {
                     MapChips(material: material, selection: $selectedMap)
                         .padding(.horizontal, -16)
                 }
+                if store.reliefIsFlat && !store.dismissedPresetHint {
+                    flatReliefHint
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
                 FirstRunTip(key: "review.hintDismissed", symbol: "sparkles",
                             title: "Check your material",
                             message: "Pick a map below the preview, try 3D to see the relief, then name the material and export or share it.")
@@ -184,9 +226,59 @@ struct MaterialReviewView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 32)
         }
+        // The floating tab bar sits over the scroll view's bottom; keep the last card's text clear of it.
+        .contentMargins(.bottom, 72, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
         .background(Color(.systemGroupedBackground))
         .animation(.snappy, value: store.hasExportableMaps)
+    }
+
+    /// Shown while the Flat prior (no relief) is in use: a one-tap fix with the suggested preset, or the picker.
+    private var flatReliefHint: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Label("No relief", systemImage: "square.3.layers.3d.down.backward")
+                    .font(.headline)
+                Spacer()
+                Button("Dismiss", systemImage: "xmark") {
+                    withAnimation(.snappy) { store.dismissedPresetHint = true }
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("flat-relief-dismiss")
+            }
+            Text("The Flat prior keeps printed graphics flat, so height and normal stay empty. Choose what the surface is to derive its relief.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { flatReliefActions }
+                VStack(alignment: .leading, spacing: 10) { flatReliefActions }
+            }
+        }
+        .padding(GlassCardStyle.padding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: GlassCardStyle.cornerRadius))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("flat-relief-hint")
+    }
+
+    @ViewBuilder
+    private var flatReliefActions: some View {
+        if let suggestion = store.presetSuggestion {
+            Button {
+                withAnimation(.snappy) { store.applyPresetSuggestion() }
+            } label: {
+                Label("Use \(suggestion.preset.title)", systemImage: suggestion.preset.symbol)
+            }
+            .buttonStyle(.glassProminent)
+            .accessibilityHint("Suggested from “\(suggestion.matchedWord)” in the name")
+            .accessibilityIdentifier("flat-relief-apply-suggestion")
+        }
+        Button("Choose Material…", systemImage: "square.grid.2x2") { showPresetPicker = true }
+            .buttonStyle(.glass)
+            .accessibilityIdentifier("flat-relief-choose")
     }
 
     private var identityCard: some View {
@@ -380,17 +472,44 @@ struct MaterialReviewView: View {
                 .accessibilityIdentifier("export-material")
                 .accessibilityHint("Saves or shares the PBR maps with glTF, USDZ, Unreal, Unity and other formats")
 
-                Button {
-                    Task { await exportCapture() }
-                } label: {
-                    Label(isPackaging ? "Packaging…" : "Save .pbrcapture for Mac", systemImage: "doc.badge.arrow.up")
-                        .frame(maxWidth: .infinity, minHeight: 30)
-                }
-                .buttonStyle(.glass)
-                .disabled(isPackaging)
-                .accessibilityIdentifier("export-material-bundle")
+                exportRowLayout {
+                    Button {
+                        Task { await continueOnMac() }
+                    } label: {
+                        Label(handoffLabel == nil ? "Continue on Mac" : "Offered to Mac", systemImage: "macbook.and.iphone")
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(isPackaging)
+                    .accessibilityIdentifier("continue-on-mac")
+                    .accessibilityHint("Offers this capture to Material Lab on your Mac through Handoff, to finish it there")
 
-                HStack(spacing: 10) {
+                    Menu {
+                        Button("Share or AirDrop…", systemImage: "square.and.arrow.up") {
+                            Task { await shareCapture() }
+                        }
+                        Button("Save to Files…", systemImage: "folder") {
+                            Task { await exportCapture() }
+                        }
+                    } label: {
+                        Label(isPackaging ? "Packaging…" : ".pbrcapture", systemImage: "doc.badge.arrow.up")
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(isPackaging)
+                    .accessibilityLabel("Capture file for Mac")
+                    .accessibilityHint("Shares, AirDrops or saves the .pbrcapture that Material Lab on the Mac finishes")
+                    .accessibilityIdentifier("export-material-bundle")
+                }
+                if let handoffLabel {
+                    Label("“\(handoffLabel)” is offered to your Mac: click Material Lab’s Handoff icon in the Dock.",
+                          systemImage: "dot.radiowaves.left.and.right")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                exportRowLayout {
                     Button {
                         guard let map = material.maps[selectedMap] else { return }
                         mapDocument = PNGDocument(bytes: map.png)
@@ -419,7 +538,7 @@ struct MaterialReviewView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Divider().padding(.vertical, 2)
-                HStack(spacing: 10) {
+                exportRowLayout {
                     composeButton("Variant", systemImage: "dice", kind: .variant)
                     composeButton("Large Tile", systemImage: "square.grid.2x2", kind: .largeTile)
                     composeButton("Layer", systemImage: "square.3.layers.3d", kind: .layer)
@@ -508,6 +627,31 @@ struct MaterialReviewView: View {
     }
 
     // MARK: Actions
+
+    private func shareCapture() async {
+        focusedField = nil
+        isPackaging = true
+        defer { isPackaging = false }
+        do {
+            let file = try await store.writeCaptureFile()
+            captureShare = .init(items: [file.url], staging: file.url.deletingLastPathComponent())
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func continueOnMac() async {
+        focusedField = nil
+        isPackaging = true
+        defer { isPackaging = false }
+        do {
+            try await store.continueOnMac()
+            handoffLabel = store.trimmedLabel
+            ContinueOnMac.shared.onContinued = { handoffLabel = nil }
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
 
     private func exportCapture() async {
         focusedField = nil

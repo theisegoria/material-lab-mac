@@ -92,6 +92,9 @@ struct MaterialBundle: Codable {
         guard recipe == material.recipe, (recipe.guideNormalWeight > 0) == (material.guideNormals != nil) else {
             throw CaptureError.derivationFailed("The recipe changed or learned normals are missing; derive again before export")
         }
+        // The capture records the recipe the maps were derived with, including the resolution's native detail.
+        var recorded = recipe
+        recorded.nativeDetail = material.nativeDetail
         let original = try source.sanitizedOriginal()
         let fallback: SanitizedImage?
         var fallbackReason: String?
@@ -153,7 +156,7 @@ struct MaterialBundle: Codable {
             let bundle = Self(schemaVersion: 1, bundleKind: "pbr-capture", captureId: captureId,
                               semanticLabel: label, category: category, sourceMime: "image/png",
                               sourceBase64: sourceBase64, sourceSHA256: sourceHash,
-                              algorithmVersion: material.algorithmVersion, recipe: recipe, capture: capture,
+                              algorithmVersion: material.algorithmVersion, recipe: recorded, capture: capture,
                               derived: maps, seamMetrics: material.seam, runtimeAdmitted: false,
                               link: linkToken.map(Link.init(token:)))
             return try encoder.encode(bundle)

@@ -39,6 +39,10 @@
 	<string>Capture material albedo candidates for local PBR map derivation.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Pair with Material Lab on your Mac to transfer material bundles.</string>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>io.materiallab.capture.continue-on-mac</string>
+	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Import a material photo for local PBR map derivation.</string>
 	<key>UILaunchScreen</key>

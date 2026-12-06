@@ -78,6 +78,8 @@ enum MaterialBundleWriter {
             "substrate_relief": tidy(recipe.substrateRelief.clamped(to: 0...1))
         ]
         if let preset = recipe.materialPreset { recipeManifest["material_preset"] = preset }
+        // Recorded only when set, as the CLI does, so bundles below 4096 match 1.6.0 manifests.
+        if material.nativeDetail > 0 { recipeManifest["native_detail"] = tidy(material.nativeDetail) }
         if let mask = material.authored.maps[.reliefMask] {
             recipeManifest["relief_mask"] = mask.name
             recipeManifest["relief_mask_sha256"] = mask.sha256

@@ -95,6 +95,10 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
     var roughnessAlbedoLimit: Float = 0.45
     /// Flat prior only: fine unevenness of a painted or coated surface.
     var substrateRelief: Float = 0
+    /// Core 1.7.0 native detail. Not a user setting: the processor sets it per derivation from the resolution
+    /// (`MaterialProcessor.nativeDetail`), and captures record the value their maps were derived with. Encoded only
+    /// when set, so captures below 4096 are unchanged.
+    var nativeDetail: Float = 0
 
     /// Whether the core changes the albedo pixels (delighting, edge treatment or repair).
     var conditionsAlbedo: Bool { albedoEqualize > 0 || seamlessBlend > 0 || albedoRepair != .off }
@@ -168,7 +172,7 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
         case preset, heightStrength, heightPolarity, roughnessBase, roughnessVariation, aoRadiusPixels
         case tileWrap, assignedMetalness, bentNormal, normalStrength, normalYDown, aoStrength
         case albedoEqualize, seamlessBlend, guideNormalWeight, seamlessMode, albedoRepair, materialPreset
-        case depthGeometry, tileMetres, midReliefShare, roughnessAlbedoLimit, substrateRelief
+        case depthGeometry, tileMetres, midReliefShare, roughnessAlbedoLimit, substrateRelief, nativeDetail
     }
 
     init(from decoder: Decoder) throws {
@@ -203,6 +207,7 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
         midReliefShare = try bounded(.midReliefShare, midReliefShare, Self.midReliefShareRange)
         roughnessAlbedoLimit = try bounded(.roughnessAlbedoLimit, roughnessAlbedoLimit, 0...1)
         substrateRelief = try bounded(.substrateRelief, substrateRelief, 0...1)
+        nativeDetail = try bounded(.nativeDetail, 0, 0...1)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -230,6 +235,7 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
         try c.encode(midReliefShare, forKey: .midReliefShare)
         try c.encode(roughnessAlbedoLimit, forKey: .roughnessAlbedoLimit)
         try c.encode(substrateRelief, forKey: .substrateRelief)
+        if nativeDetail > 0 { try c.encode(nativeDetail, forKey: .nativeDetail) }
     }
 
     var cValue: PBRLabRecipe {
@@ -254,6 +260,7 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
         value.mid_relief_share = midReliefShare.clamped(to: Self.midReliefShareRange)
         value.roughness_albedo_limit = roughnessAlbedoLimit.clamped(to: 0...1)
         value.substrate_relief = substrateRelief.clamped(to: 0...1)
+        value.native_detail = nativeDetail.clamped(to: 0...1)
         if albedoRepair != .off { value.tile_wrap = 1 }
         // MaterialProcessor zeroes this when no guide normals accompany the derivation.
         value.guide_normal_weight = guideNormalWeight.clamped(to: 0...1)
@@ -467,6 +474,8 @@ struct DerivedMaterial: @unchecked Sendable {
     var measuredTileMetres: Float? = nil
     /// The guide normals were measured slopes (PBRLabInput.guide_normals_measured).
     var measuredGuide = false
+    /// PBRLabRecipe.native_detail the core ran with (core 1.7.0); 0 below 4096 and for previews.
+    var nativeDetail: Float = 0
 }
 
 /// Where a derivation gets learned guide normals when `recipe.guideNormalWeight > 0`.
@@ -586,6 +595,8 @@ enum MaterialProcessor {
         let authoredPixels = try authored.decoded(size: resolution)
         var cRecipe = recipe.cValue
         if guideNormals == nil { cRecipe.guide_normal_weight = 0 }
+        let nativeDetail = Self.nativeDetail(resolution: resolution, preview: preview)
+        cRecipe.native_detail = nativeDetail
         var measuredTileMetres: Float?
         if recipe.tileMetres <= 0, let measurement {
             measuredTileMetres = min(64, max(0.01, measurement.widthMetres))
@@ -700,7 +711,17 @@ enum MaterialProcessor {
                                repairDigests: repair == nil || preview ? nil
                                    : RepairDigests(sourceRGBA8: Self.sha256(correctedRGBA), repairedRGBA8: Self.sha256(rgba)),
                                authored: authored, depthMeasurement: measurement,
-                               measuredTileMetres: measuredTileMetres, measuredGuide: measuredGuide)
+                               measuredTileMetres: measuredTileMetres, measuredGuide: measuredGuide,
+                               nativeDetail: nativeDetail)
+    }
+
+    /// Core 1.7.0 native detail for a derivation (docs/DERIVATION.md, "Native detail"): 4096 exports add roughness
+    /// micro-contrast measured at the map's own resolution, since every other cue is scaled from a 1024 reference.
+    /// The core ignores it at 1024 and below; previews never use it. The iPhone caps derivations at 4096 for memory,
+    /// and the extra cue costs two float planes of the tile (128 MB at 4096) on top of the existing working set.
+    static let exportNativeDetail: Float = 0.6
+    static func nativeDetail(resolution: Int, preview: Bool) -> Float {
+        !preview && resolution >= 4096 ? exportNativeDetail : 0
     }
 
     static func sha256(_ bytes: [UInt8]) -> String {

@@ -141,7 +141,8 @@ private struct CameraCaptureView: View {
                         LevelIndicator(level: level)
                             .frame(width: 96, height: 96)
                     }
-                } else {
+                } else if !store.isImporting {
+                    // Hidden while a photo is prepared: the glass progress overlay would show it through as garbled text.
                     unavailableContent
                         .padding(.horizontal, 32)
                 }
@@ -249,7 +250,7 @@ private struct CameraCaptureView: View {
                 guard size <= SourceImage.maximumImportBytes else { throw CaptureError.importTooLarge }
                 return try Data(contentsOf: url, options: .mappedIfSafe)
             }.value
-            if await store.receive(origin: .files, data: data) { onCaptured() }
+            if await store.receive(origin: .files, data: data, fileName: url.lastPathComponent) { onCaptured() }
         } catch {
             store.errorMessage = error.localizedDescription
         }
