@@ -55,6 +55,10 @@ struct MaterialLabApp: App {
                     .keyboardShortcut("o", modifiers: [.command, .shift])
                 Button("Import Catalog…") { store.showCatalogImporter = true }
                     .keyboardShortcut("o", modifiers: [.command, .option])
+                Divider()
+                Button("Derive Folder…") { store.showDeriveFolder = true }
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
+                    .disabled(store.isBatching || store.isExporting)
             }
             CommandGroup(replacing: .importExport) {
                 // Same predicate as the toolbar; when blocked the action explains why.

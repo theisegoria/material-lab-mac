@@ -3,6 +3,7 @@ import MaterialLabSounds
 import AppKit
 import Foundation
 import Observation
+import TipKit
 import UniformTypeIdentifiers
 
 struct MaterialAlert: Identifiable {
@@ -95,6 +96,10 @@ final class MaterialLabStore {
         didSet { ExportTargetPreference.save(exportTargets) }
     }
     var showExportSheet = false
+    /// The Derive Folder sheet (File › Derive Folder…).
+    var showDeriveFolder = false
+    /// Open the folder batch's bundles in Neural Texture Studio when it finishes.
+    @ObservationIgnored var folderHandOffPending = false
     var showWelcome = false
     /// Size of exported and batch-derived maps; live previews always derive at 1024.
     var exportSize = MaterialLabStore.storedExportSize() {
@@ -119,6 +124,11 @@ final class MaterialLabStore {
         status = "Pinned this version. Choose Compare › Pinned to see what later edits change."
     }
     var includeUnreviewedBatch = false
+    /// A library preset suggested from the selected source's names; shown inline and applied only when accepted.
+    var presetSuggestion: PresetSuggestion?
+    /// Sources whose suggestion the user dismissed (kept across launches).
+    @ObservationIgnored private var dismissedSuggestions =
+        Set(UserDefaults.standard.stringArray(forKey: "materialLab.dismissedPresetSuggestions") ?? [])
     /// Named recipes the user saved, newest first.
     private(set) var savedRecipes: [SavedRecipe] = []
     var metadataEditorSource: MaterialSource?
@@ -271,6 +281,7 @@ final class MaterialLabStore {
         guard let id, let source = selectedSource else { return }
         let remembered = recipesBySource[id]
         setRecipeSilently(remembered ?? MaterialEngine.defaultRecipe(for: .flat))
+        refreshPresetSuggestion()
         if remembered == nil, source.origin == .cameraInbox, let envelope = source.originalEnvelopeURL {
             // Seed from the capture's own recipe (read off the main thread; envelopes can be large).
             Task.detached(priority: .userInitiated) { [weak self] in
@@ -286,6 +297,7 @@ final class MaterialLabStore {
         recipesBySource[id] = seeded
         scheduleRecipeSave()
         setRecipeSilently(seeded)
+        refreshPresetSuggestion()
         if autoDerive { deriveSelected() }
     }
 
@@ -407,7 +419,41 @@ final class MaterialLabStore {
     /// Applies a material-library preset (its prior plus tuned values), keeping side inputs, the normal
     /// convention, learned geometry, tiling and albedo-repair choices.
     func chooseLibraryPreset(_ library: LibraryPreset) {
+        MaterialMenuTip().invalidate(reason: .actionPerformed)
+        presetSuggestion = nil
         recipe = libraryRecipe(library)
+    }
+
+    // MARK: - Preset suggestion
+
+    /// Suggests a library preset when the selected source still derives on the bare flat prior with no material
+    /// chosen (a fresh import, or an older recipe that never picked one) and the user has not dismissed it.
+    private func refreshPresetSuggestion() {
+        guard let source = selectedSource, recipe.materialPreset == nil, recipe.preset == .flat,
+              !recipe.hasAuthoredGeometry, !dismissedSuggestions.contains(source.id)
+        else { presetSuggestion = nil; return }
+        presetSuggestion = source.presetSuggestion
+    }
+
+    func acceptPresetSuggestion() {
+        guard let suggestion = presetSuggestion else { return }
+        chooseLibraryPreset(suggestion.preset)
+        status = "Using the \(suggestion.preset.title) preset."
+    }
+
+    func dismissPresetSuggestion() {
+        guard let id = selectedSourceID else { return }
+        presetSuggestion = nil
+        dismissedSuggestions.insert(id)
+        UserDefaults.standard.set(dismissedSuggestions.sorted(), forKey: "materialLab.dismissedPresetSuggestions")
+    }
+
+    /// The derived maps carry no relief because the source derives on the flat prior with no material: height,
+    /// normal and AO are constant. The inspector offers a material instead.
+    var showsFlatReliefHint: Bool {
+        guard let material = currentMaterial, derivedIsCurrent, recipe.preset == .flat, recipe.materialPreset == nil,
+              !recipe.hasAuthoredGeometry else { return false }
+        return material.relief.heightSpanTileWidths <= 1e-6 || material.relief.rmsSlope <= 1e-5
     }
 
     /// What the inspector compares against for "modified" marks and per-value reset: the chosen material's
@@ -559,6 +605,7 @@ final class MaterialLabStore {
 
     /// Opens the export sheet (formats to write beside the bundle).
     func requestExport() {
+        ExportTip().invalidate(reason: .actionPerformed)
         if let blocker = exportBlocker {
             status = blocker
             NSSound.beep()
@@ -644,7 +691,7 @@ final class MaterialLabStore {
         }
     }
 
-    private func finishHandoff(_ result: Result<URL, Error>) {
+    func finishHandoff(_ result: Result<URL, Error>) {
         isExporting = false
         deriveControl = nil
         switch result {
@@ -703,7 +750,7 @@ final class MaterialLabStore {
     struct BatchItem: Identifiable, Sendable {
         enum State: Sendable, Equatable { case queued, running, done, failed(String), cancelled }
         /// Where the item came from: a batch the user started, the library selection, or the watch folder.
-        enum Origin: Sendable, Equatable { case batch, library, watchFolder }
+        enum Origin: Sendable, Equatable { case batch, library, watchFolder, folder }
         let id = UUID()
         let source: MaterialSource
         let recipe: MaterialRecipe
@@ -861,6 +908,10 @@ final class MaterialLabStore {
         for index in pending { batchItems[index].state = .cancelled }
         // A batch or watch-folder run plays one cue at its end, never one per file.
         sounds.play(.batchComplete)
+        if folderHandOffPending {
+            folderHandOffPending = false
+            if completed { handOffFolderBatch() }
+        }
         status = completed
             ? "Batch complete: \(batchDoneCount) exported, \(batchFailedCount) failed."
             : "Batch cancelled after \(batchDoneCount) exports."
