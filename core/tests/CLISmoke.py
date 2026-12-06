@@ -971,7 +971,7 @@ def main() -> None:
 
         # CLI 1.5.0: --version names the core, the commit it was built from and the learned model it would use.
         version = run(cli, "--version").stdout.splitlines()
-        assert version[0].startswith("material-lab 1.5.1 (derivation core 1.6.0; build ") and version[1].startswith("learned model: ")
+        assert version[0].startswith("material-lab 1.6.0 (derivation core 1.6.0; build ") and version[1].startswith("learned model: ")
         # Data maps are read as numbers: a gAMA 1.0 normal map (how Material Lab writes normals) round-trips exactly.
         data_maps = root / "data-maps"
         data_maps.mkdir()
