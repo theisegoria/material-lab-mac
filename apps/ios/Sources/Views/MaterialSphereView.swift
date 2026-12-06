@@ -185,6 +185,14 @@ struct MaterialSphereView: View {
                 .accessibilityValue(shape.title)
                 .padding(12)
             }
+            if pbr == nil && !failed {
+                // Texture loading takes a few seconds on a busy device; say so instead of showing a grey sphere.
+                ProgressView("Loading 3D preview…")
+                    .font(.footnote)
+                    .padding(12)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                    .accessibilityIdentifier("lit-preview-loading")
+            }
             if failed {
                 Label("Lit preview unavailable", systemImage: "exclamationmark.triangle")
                     .font(.footnote)
@@ -193,6 +201,7 @@ struct MaterialSphereView: View {
             }
         }
         .task(id: ObjectIdentifier(material.correctedSource)) {
+            pbr = nil
             do {
                 pbr = try await Self.makeMaterial(material)
                 failed = false

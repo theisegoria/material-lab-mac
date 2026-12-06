@@ -24,7 +24,9 @@ final class ContinuedDerivation: @unchecked Sendable {
 
     /// Asks the system to keep the derivation alive in the background. Returns nil when it declines (or on the
     /// simulator, which has no continued-processing support); the derivation then simply runs in the foreground.
-    static func begin(title: String, subtitle: String, onExpire: @escaping @Sendable () -> Void) -> ContinuedDerivation? {
+    /// Submission uses the iOS 27 asynchronous `submitTaskRequest(_:)`, which reports every error condition (the
+    /// synchronous `submit(_:)` is deprecated) and runs off the main thread as the scheduler asks.
+    static func begin(title: String, subtitle: String, onExpire: @escaping @Sendable () -> Void) async -> ContinuedDerivation? {
         let ready = lock.withLock { () -> Bool in
             if !registered {
                 registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: prefix + ".*", using: nil) { task in
@@ -46,7 +48,7 @@ final class ContinuedDerivation: @unchecked Sendable {
         request.strategy = .fail
         lock.withLock { current = session }
         do {
-            try BGTaskScheduler.shared.submit(request)
+            try await BGTaskScheduler.shared.submitTaskRequest(request)
         } catch {
             lock.withLock { if current === session { current = nil } }
             return nil

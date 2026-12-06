@@ -180,7 +180,8 @@ final class CaptureStore {
     @discardableResult
     func receive(origin: SourceImage.Origin, data: Data, fallback: Data? = nil,
                  confidence: ConfidenceMap? = nil, constantColorRequested: Bool = false,
-                 centerConfidence: Float? = nil, capturedAt: Date = Date(), depth: DepthCapture? = nil) async -> Bool {
+                 centerConfidence: Float? = nil, capturedAt: Date = Date(), depth: DepthCapture? = nil,
+                 fileName: String? = nil) async -> Bool {
         isImporting = true
         defer { isImporting = false }
         do {
@@ -194,6 +195,7 @@ final class CaptureStore {
             install(image, crop: detected ?? .centeredSquare(for: image.size),
                     label: "", category: "uncategorized")
             cropWasAutoDetected = detected != nil
+            importedFileName = fileName
             errorMessage = nil
             importCount += 1
             if let library {
@@ -212,6 +214,8 @@ final class CaptureStore {
 
     private func install(_ image: SourceImage, crop: PerspectiveQuad, label: String, category: String) {
         source = image
+        importedFileName = nil
+        dismissedPresetHint = false
         authored = AuthoredMaps()
         defer { resetHistory() }
         livePreview = nil
@@ -310,6 +314,49 @@ final class CaptureStore {
     /// Starts from a material-library preset, keeping export, tiling and learned-geometry choices.
     func applyLibraryPreset(_ preset: LibraryPreset) { recipe = recipe.applyingLibraryPreset(preset) }
 
+    // MARK: Preset suggestion
+
+    /// A library preset suggested from the capture's names, with the word that led to it.
+    struct SuggestedPreset: Equatable {
+        let preset: LibraryPreset
+        let matchedWord: String
+    }
+
+    /// The matcher behind `presetSuggestion`. MaterialLabKit's `PresetSuggestion` (being added by the Mac/kit
+    /// agent) plugs in here with one line, `{ PresetSuggestion.suggest(names: $0).map { .init(preset: $0.preset,
+    /// matchedWord: $0.matchedWord) } }`; until it lands nothing is suggested and the hint offers the picker only.
+    /// The app never carries a matcher of its own.
+    nonisolated(unsafe) static var presetSuggester: ([String]) -> SuggestedPreset? = { _ in nil }
+
+    /// The imported file's name (Files only; Photos and the camera give none), for preset suggestion.
+    private(set) var importedFileName: String?
+    /// The user closed the no-relief hint for this capture.
+    var dismissedPresetHint = false
+
+    /// Names for the suggester, most specific first: the label, the imported file's name, the category.
+    var suggestionNames: [String] {
+        [trimmedLabel, importedFileName.map { ($0 as NSString).deletingPathExtension } ?? "",
+         category == "uncategorized" ? "" : category].filter { !$0.isEmpty }
+    }
+
+    /// A preset to suggest, while the capture has none chosen.
+    var presetSuggestion: SuggestedPreset? {
+        guard recipe.materialPreset == nil, source != nil else { return nil }
+        return Self.presetSuggester(suggestionNames).flatMap { $0.preset.id == recipe.materialPreset ? nil : $0 }
+    }
+
+    /// The Flat prior with no library preset and no authored geometry derives no relief at all (flat height, flat
+    /// normal); right for printed graphics, wrong for most photographed surfaces, so the review offers a fix.
+    var reliefIsFlat: Bool {
+        source != nil && recipe.preset == .flat && recipe.materialPreset == nil && !authored.hasGeometry
+    }
+
+    /// Applies the suggestion (the one-tap fix for flat relief).
+    func applyPresetSuggestion() {
+        guard let suggestion = presetSuggestion else { return }
+        applyLibraryPreset(suggestion.preset)
+    }
+
     func deleteSavedRecipe(_ saved: SavedRecipe) {
         savedRecipes.removeAll { $0.id == saved.id }
         library?.saveSavedRecipes(savedRecipes)
@@ -405,15 +452,16 @@ final class CaptureStore {
             }
         }
         derivationControl = control
-        if resolution >= 2048 {
-            let name = trimmedLabel.isEmpty ? "material" : "“\(trimmedLabel)”"
-            background.value = ContinuedDerivation.begin(
-                title: "Deriving \(name)", subtitle: "\(resolution) × \(resolution) PBR maps",
-                onExpire: { control.cancel() })
-        }
+        // Set before the background request is awaited, so a second tap cannot start another derivation meanwhile.
         isDeriving = true
         deriveProgress = 0
         errorMessage = nil
+        if resolution >= 2048 {
+            let name = trimmedLabel.isEmpty ? "material" : "“\(trimmedLabel)”"
+            background.value = await ContinuedDerivation.begin(
+                title: "Deriving \(name)", subtitle: "\(resolution) × \(resolution) PBR maps",
+                onExpire: { control.cancel() })
+        }
         let image = source.selectedImage(for: crop)
         let quad = crop
         let recipe = recipe
@@ -589,6 +637,29 @@ final class CaptureStore {
                                     recipe: recipe, material: derived, linkToken: linkToken,
                                     captureId: captureId)
         }.value
+    }
+
+    /// Writes the .pbrcapture to "<slug>.pbrcapture" in a fresh temporary folder, for the share sheet (AirDrop to the
+    /// Mac opens it in Material Lab, which declares the type). Returns the file and its bytes (for Continue on Mac).
+    func writeCaptureFile(captureId: UUID = UUID()) async throws -> (url: URL, bytes: Data) {
+        let bytes = try await makeBundle(captureId: captureId)
+        let slug = Self.exportSlug(trimmedLabel)
+        let url = try await Task.detached(priority: .userInitiated) { () throws -> URL in
+            let folder = FileManager.default.temporaryDirectory
+                .appending(path: "capture-share-\(UUID().uuidString)", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appending(path: "\(slug).pbrcapture")
+            try bytes.write(to: url, options: .atomic)
+            return url
+        }.value
+        return (url, bytes)
+    }
+
+    /// Advertises the current capture to the Mac over Handoff (Continue on Mac).
+    func continueOnMac() async throws {
+        let captureId = UUID()
+        let bytes = try await makeBundle(captureId: captureId)
+        ContinueOnMac.shared.offer(capture: bytes, captureID: captureId, label: trimmedLabel)
     }
 
     /// Artist-made inputs for this capture: a hand-made albedo and maps that replace the derived ones.

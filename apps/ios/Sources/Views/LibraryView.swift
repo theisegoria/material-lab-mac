@@ -40,6 +40,10 @@ struct LibraryView: View {
                         Label("No Saved Captures", systemImage: "square.stack.3d.up.slash")
                     } description: {
                         Text("Every photo you capture or import is kept here, with its crop and recipe.")
+                    } actions: {
+                        Button("Capture or Import", systemImage: "camera") { dismiss() }
+                            .buttonStyle(.glassProminent)
+                            .accessibilityHint("Closes the library to capture or import a photo")
                     }
                 } else {
                     library
