@@ -598,6 +598,86 @@ final class MaterialLabStore {
         }
     }
 
+    // MARK: - Hand-off to Neural Texture Studio
+
+    /// The companion compressor, found by bundle identifier; nil when it is not installed.
+    static let neuralTextureStudioBundleID = "io.github.theisegoria.neuraltexturestudio"
+    var neuralTextureStudioURL: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.neuralTextureStudioBundleID) }
+    var canSendToNeuralTextureStudio: Bool { currentMaterial != nil && exportBlocker == nil && !isExporting }
+
+    /// Exports the current material as a .pbrmaterial bundle at the export size into the app's hand-off folder and opens
+    /// it in Neural Texture Studio, which reads the bundle's manifest for every map's role. No save panel, no import step.
+    func sendToNeuralTextureStudio() {
+        if let blocker = exportBlocker { status = blocker; NSSound.beep(); return }
+        guard let derived = currentMaterial else { return }
+        guard let app = neuralTextureStudioURL else {
+            alert = MaterialAlert(title: "Neural Texture Studio Not Found",
+                                  message: "Install Neural Texture Studio to compress this material into a neural texture. Its releases are at github.com/theisegoria/neural-texture-studio.")
+            return
+        }
+        let destination: URL
+        do { destination = try Self.handoffFolder() } catch {
+            alert = MaterialAlert(title: "Hand-Off Failed", message: error.localizedDescription); return
+        }
+        isExporting = true
+        let size = exportSize
+        status = size != derived.working.size ? "Deriving at \(size) × \(size) for Neural Texture Studio…" : "Preparing the material for Neural Texture Studio…"
+        let control = DerivationControl { [weak self] value in Task { @MainActor in self?.progress = value } }
+        deriveControl = control
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let result = Result { () throws -> URL in
+                let material = size == derived.working.size ? derived
+                    : try MaterialEngine.derive(source: derived.source, recipe: derived.recipe, size: size, control: control)
+                return try MaterialBundle.export(material, into: destination)
+            }
+            switch result {
+            case .success(let bundle):
+                let configuration = NSWorkspace.OpenConfiguration()
+                configuration.activates = true
+                do {
+                    _ = try await NSWorkspace.shared.open([bundle], withApplicationAt: app, configuration: configuration)
+                    await self?.finishHandoff(.success(bundle))
+                } catch { await self?.finishHandoff(.failure(error)) }
+            case .failure(let error):
+                await self?.finishHandoff(.failure(error))
+            }
+        }
+    }
+
+    private func finishHandoff(_ result: Result<URL, Error>) {
+        isExporting = false
+        deriveControl = nil
+        switch result {
+        case .success(let url):
+            lastExportURL = url
+            sounds.play(.exportComplete)
+            status = "Sent \(url.lastPathComponent) to Neural Texture Studio."
+        case .failure(MaterialEngineError.cancelled):
+            status = "Hand-off cancelled."
+        case .failure(let error):
+            status = "Hand-off failed."
+            sounds.play(.error)
+            alert = MaterialAlert(title: "Hand-Off Failed", message: error.localizedDescription)
+        }
+    }
+
+    /// A fresh folder per hand-off under Application Support, so bundles never collide; old hand-offs (over a week)
+    /// are removed first.
+    static func handoffFolder(now: Date = .now) throws -> URL {
+        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("Material Lab/Neural Texture Studio Hand-Off", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        if let old = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey]) {
+            for url in old {
+                let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? now
+                if now.timeIntervalSince(date) > 7 * 86_400 { try? FileManager.default.removeItem(at: url) }
+            }
+        }
+        let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
     private func finishExport(_ result: Result<(URL, Int), Error>) {
         isExporting = false
         deriveControl = nil

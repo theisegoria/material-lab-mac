@@ -90,6 +90,9 @@ struct MaterialLabApp: App {
                     .keyboardShortcut("l", modifiers: [.command, .option])
                     .disabled(!store.canCompose)
                 Divider()
+                Button("Send to Neural Texture Studio") { store.sendToNeuralTextureStudio() }
+                    .keyboardShortcut("e", modifiers: [.command, .option])
+                    .disabled(!store.canSendToNeuralTextureStudio)
                 Button("Batch Export Eligible Sources…") { store.batchDeriveVisible() }
                     .disabled(store.isBatching || store.eligibleBatchSources.isEmpty)
                 BatchQueueCommand()
