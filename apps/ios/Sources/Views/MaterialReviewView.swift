@@ -305,7 +305,9 @@ struct MaterialReviewView: View {
 
     private func cropCard(_ source: SourceImage) -> some View {
         Card(title: String(localized: "Perspective Crop"), symbol: "perspective") {
-            HStack(alignment: .top, spacing: 14) {
+            // Thumbnail above the text at accessibility sizes, so the text keeps the card's width.
+            (dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+                                                 : AnyLayout(HStackLayout(alignment: .top, spacing: 14))) {
                 PerspectiveCropView(image: source.displayImage, quad: .constant(store.crop),
                                     showsGrid: false, interactive: false)
                     .frame(width: 104, height: 104)
@@ -356,8 +358,10 @@ struct MaterialReviewView: View {
                     }
                 }
                 .pickerStyle(.menu)
+                // Let the prior's name wrap at accessibility sizes instead of being clipped.
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("material-prior")
-                RecipeSummary(recipe: store.recipe)
+                RecipeSummary(recipe: store.recipe, stacked: dynamicTypeSize.isAccessibilitySize)
                 Button {
                     showRecipe = true
                 } label: {
@@ -476,8 +480,12 @@ struct MaterialReviewView: View {
                     Button {
                         Task { await continueOnMac() }
                     } label: {
-                        Label(handoffLabel == nil ? "Continue on Mac" : "Offered to Mac", systemImage: "macbook.and.iphone")
-                            .frame(maxWidth: .infinity, minHeight: 30)
+                        ViewThatFits(in: .horizontal) {
+                            Label(handoffLabel == nil ? "Continue on Mac" : "Offered to Mac", systemImage: "macbook.and.iphone")
+                                .lineLimit(1)
+                            Label(handoffLabel == nil ? "On Mac" : "Offered", systemImage: "macbook.and.iphone")
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 30)
                     }
                     .buttonStyle(.glass)
                     .disabled(isPackaging)
@@ -492,7 +500,7 @@ struct MaterialReviewView: View {
                             Task { await exportCapture() }
                         }
                     } label: {
-                        Label(isPackaging ? "Packaging…" : ".pbrcapture", systemImage: "doc.badge.arrow.up")
+                        Label(isPackaging ? "Packaging…" : "Capture File", systemImage: "doc.badge.arrow.up")
                             .frame(maxWidth: .infinity, minHeight: 30)
                     }
                     .buttonStyle(.glass)
@@ -742,9 +750,12 @@ struct Card<Content: View>: View {
 
 private struct RecipeSummary: View {
     let recipe: MaterialRecipe
+    /// Two columns at accessibility sizes instead of one row of pills.
+    var stacked = false
 
     var body: some View {
-        HStack(spacing: 8) {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: stacked ? 2 : 5)
+        LazyVGrid(columns: columns, spacing: 8) {
             pill("Relief", String(format: "%.2f", recipe.heightStrength))
             pill("Rough", String(format: "%.2f", recipe.roughnessBase))
             if recipe.guideNormalWeight > 0 { pill("Learned", String(format: "%.0f%%", recipe.guideNormalWeight * 100)) }
