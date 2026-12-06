@@ -286,6 +286,9 @@ public enum MaterialEngine {
         nativeRecipe.mid_relief_share = recipe.midReliefShare
         nativeRecipe.roughness_albedo_limit = recipe.roughnessAlbedoLimit
         nativeRecipe.substrate_relief = recipe.substrateRelief
+        // Resolved for this derivation's size, so exports (and the hand-off to other apps) get automatic native
+        // detail at 4096 and 8192 while the 1024 live preview is unchanged.
+        nativeRecipe.native_detail = recipe.nativeDetail(atSize: targetSize)
         if repair != nil {
             // The pixels are already conditioned; a repaired albedo always tiles.
             nativeRecipe.albedo_equalize = 0
