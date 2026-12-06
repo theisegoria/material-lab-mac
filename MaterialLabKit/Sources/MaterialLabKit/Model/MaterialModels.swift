@@ -122,6 +122,21 @@ public struct MaterialRecipe: Equatable, Sendable {
     public var roughnessAlbedoLimit: Float = 0.45
     /// Flat prior only: fine unevenness of a painted or coated surface.
     public var substrateRelief: Float = 0
+    // Algorithm 1.7.0 (docs/DERIVATION.md, "Native detail").
+    /// Roughness micro-contrast measured at the map's own resolution, [0,1]. nil is automatic: `automaticNativeDetail`
+    /// for 4096 and 8192 derivations, off below. The core ignores it at 1024 and below either way.
+    public var nativeDetail: Float? = nil
+
+    /// The native detail automatic mode uses for large exports.
+    public static let automaticNativeDetail: Float = 0.6
+    /// Smallest size that automatic mode turns native detail on for.
+    public static let automaticNativeDetailMinimumSize = 4096
+
+    /// The native detail a derivation at `size` x `size` uses.
+    public func nativeDetail(atSize size: Int) -> Float {
+        if let nativeDetail { return min(1, max(0, nativeDetail.isFinite ? nativeDetail : 0)) }
+        return size >= Self.automaticNativeDetailMinimumSize ? Self.automaticNativeDetail : 0
+    }
 
     /// Authored height or normals supply the geometry, so learned inference is skipped.
     public var hasAuthoredGeometry: Bool { heightOverrideURL != nil || normalMapURL != nil }
@@ -188,7 +203,7 @@ extension MaterialRecipe: Codable {
         case aoStrength, albedoEqualize, seamlessBlend, guideNormalWeight, seamlessMode, albedoRepair
         case reliefMaskPath, heightOverridePath, materialPreset
         case authoredAlbedo, normalMapPath, normalMapDirectX, roughnessMapPath, aoMapPath, metalnessMapPath
-        case tileMetres, midReliefShare, roughnessAlbedoLimit, substrateRelief
+        case tileMetres, midReliefShare, roughnessAlbedoLimit, substrateRelief, nativeDetail
     }
 
     public init(from decoder: Decoder) throws {
@@ -236,6 +251,8 @@ extension MaterialRecipe: Codable {
         midReliefShare = clamped(.midReliefShare, midReliefShare, Range.midReliefShare)
         roughnessAlbedoLimit = clamped(.roughnessAlbedoLimit, roughnessAlbedoLimit, Range.unit)
         substrateRelief = clamped(.substrateRelief, substrateRelief, Range.unit)
+        // Absent (older builds, or automatic) stays nil.
+        if let detail = value(.nativeDetail, Float?.none), detail.isFinite { nativeDetail = min(1, max(0, detail)) }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -271,6 +288,7 @@ extension MaterialRecipe: Codable {
         try c.encode(midReliefShare, forKey: .midReliefShare)
         try c.encode(roughnessAlbedoLimit, forKey: .roughnessAlbedoLimit)
         try c.encode(substrateRelief, forKey: .substrateRelief)
+        try c.encodeIfPresent(nativeDetail, forKey: .nativeDetail)
     }
 }
 

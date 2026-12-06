@@ -84,14 +84,17 @@ struct WelcomeSheet: View {
 
 /// Points new users at the material library.
 struct MaterialMenuTip: Tip {
+    var options: [any TipOption] { [Tips.MaxDisplayCount(1)] }
     var title: Text { Text("Start from a material") }
     var message: Text? { Text("Red brick, oak planks, rusted steel and 36 more set the relief, roughness and AO for you.") }
     var image: Image? { Image(systemName: "square.stack.3d.up") }
 }
 
-/// Points new users at the export formats.
+/// Points new users at the export formats. Shown once: closing it, clicking away or exporting retires it for good
+/// (a popover dismissed by clicking away is not invalidated by TipKit, so it used to return with every material).
 struct ExportTip: Tip {
     var title: Text { Text("Export for your engine") }
     var message: Text? { Text("Choose glTF, USDZ, Unreal, Unity, Godot and more alongside the bundle.") }
     var image: Image? { Image(systemName: "square.and.arrow.up.on.square") }
+    var options: [any TipOption] { [Tips.MaxDisplayCount(1)] }
 }

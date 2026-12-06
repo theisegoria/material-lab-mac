@@ -65,6 +65,7 @@ struct ContentView: View {
             if case .success(let url) = result { store.recipe.heightOverrideURL = url }
         }
         .sheet(isPresented: $store.showExportSheet) { ExportSheet(store: store) }
+        .sheet(isPresented: $store.showDeriveFolder) { DeriveFolderSheet(store: store) }
         .sheet(isPresented: $store.showWelcome) { WelcomeSheet() }
         .sheet(item: $store.composeSheet) { sheet in
             switch sheet {

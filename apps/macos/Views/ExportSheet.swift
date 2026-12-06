@@ -86,8 +86,12 @@ struct ExportSheet: View {
         let pixels = String(localized: "\(size) × \(size) px.")
         if size == MaterialEngine.defaultSize { return pixels + " " + String(localized: "The maps you see are exported as they are.") }
         let rederive = String(localized: "The material is derived again at this size with the same recipe; a smaller source is enlarged.")
-        if size >= 8192 { return pixels + " " + rederive + " " + String(localized: "Needs about 5 GB of memory; export one material at a time.") }
-        return pixels + " " + rederive
+        var note = pixels + " " + rederive
+        if store.recipe.nativeDetail(atSize: size) > 0 {
+            note += " " + String(localized: "Native roughness detail is added at this size (Surface › Native detail).")
+        }
+        if size >= 8192 { note += " " + String(localized: "Needs about 5 GB of memory; export one material at a time.") }
+        return note
     }
 
     private var exportTitle: String {

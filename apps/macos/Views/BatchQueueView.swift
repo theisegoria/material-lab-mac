@@ -10,8 +10,15 @@ struct BatchQueueView: View {
             WatchFolderBar(store: store, watch: store.watch)
             Divider()
             if store.batchItems.isEmpty {
-                ContentUnavailableView("No Batch Yet", systemImage: "square.stack.3d.down.right",
-                                       description: Text("Choose Material › Batch Export Eligible Sources to queue every reviewed source with the current recipe."))
+                ContentUnavailableView {
+                    Label("No Batch Yet", systemImage: "square.stack.3d.down.right")
+                } description: {
+                    Text("Derive a whole folder of photos at once, or choose Material › Batch Export Eligible Sources to queue every reviewed source with the current recipe.")
+                } actions: {
+                    Button("Derive Folder…") { store.showDeriveFolder = true }
+                        .buttonStyle(.glassProminent)
+                        .disabled(store.isExporting)
+                }
             } else {
                 Table(store.batchItems) {
                     TableColumn("Source") { item in
@@ -23,6 +30,12 @@ struct BatchQueueView: View {
                             Text(item.source.displayName).lineLimit(1)
                         }
                     }
+                    TableColumn("Material") { item in
+                        Text(LibraryPreset.named(item.recipe.materialPreset)?.title ?? item.recipe.preset.title)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .width(min: 90, ideal: 130)
                     TableColumn("Status") { item in status(item.state) }
                         .width(min: 140, ideal: 220)
                     TableColumn("Time") { item in
@@ -49,7 +62,14 @@ struct BatchQueueView: View {
             HStack {
                 if store.isBatching {
                     ProgressView(value: Double(store.batchProgress)).frame(width: 160)
+                        .accessibilityLabel("Batch progress")
                     Text(store.status).foregroundStyle(.secondary).lineLimit(1)
+                    if let seconds = store.batchSecondsRemaining {
+                        Text(Self.eta(seconds))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .accessibilityLabel(Text("Time remaining: \(Self.eta(seconds))"))
+                    }
                 } else {
                     Text("\(store.batchDoneCount) exported · \(store.batchFailedCount) failed")
                         .foregroundStyle(.secondary)
@@ -68,6 +88,13 @@ struct BatchQueueView: View {
             .padding(12)
         }
         .frame(minWidth: 560, minHeight: 380)
+    }
+
+    /// "About 3 min left", "Less than a minute left".
+    static func eta(_ seconds: TimeInterval) -> String {
+        if seconds < 60 { return String(localized: "Less than a minute left") }
+        let duration = Duration.seconds(seconds.rounded())
+        return String(localized: "About \(duration.formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))) left")
     }
 
     @ViewBuilder
@@ -89,6 +116,7 @@ extension MaterialLabStore.BatchItem.Origin {
         case .batch: "square.stack.3d.down.right"
         case .library: "square.grid.2x2"
         case .watchFolder: "folder.badge.gearshape"
+        case .folder: "folder"
         }
     }
 
@@ -97,6 +125,7 @@ extension MaterialLabStore.BatchItem.Origin {
         case .batch: String(localized: "Batch export")
         case .library: String(localized: "Library selection")
         case .watchFolder: String(localized: "Watch folder")
+        case .folder: String(localized: "Derive Folder")
         }
     }
 }

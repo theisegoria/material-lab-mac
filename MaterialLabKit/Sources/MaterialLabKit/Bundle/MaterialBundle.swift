@@ -202,6 +202,8 @@ public enum MaterialBundle {
         recipe.midReliefShare = bounded("mid_relief_share", MaterialRecipe.Range.midReliefShare, recipe.midReliefShare)
         recipe.roughnessAlbedoLimit = bounded("roughness_albedo_limit", MaterialRecipe.Range.unit, recipe.roughnessAlbedoLimit)
         recipe.substrateRelief = bounded("substrate_relief", MaterialRecipe.Range.unit, recipe.substrateRelief)
+        // 1.7.0 writes native_detail only when it was applied; absent keeps automatic.
+        if let detail = number("native_detail"), detail.isFinite { recipe.nativeDetail = min(1, max(0, detail)) }
         recipe.assignedMetalness = number("assigned_metalness") ?? 0
         recipe.assignedMetalnessEnabled = raw["assigned_metalness_enabled"] as? Bool ?? false
         recipe.bentNormalEnabled = raw["bent_normal_enabled"] as? Bool ?? false
@@ -248,6 +250,7 @@ public enum MaterialBundle {
         recipe.midReliefShare = number("midReliefShare", MaterialRecipe.Range.midReliefShare) ?? recipe.midReliefShare
         recipe.roughnessAlbedoLimit = number("roughnessAlbedoLimit", MaterialRecipe.Range.unit) ?? recipe.roughnessAlbedoLimit
         recipe.substrateRelief = number("substrateRelief", MaterialRecipe.Range.unit) ?? recipe.substrateRelief
+        recipe.nativeDetail = number("nativeDetail", MaterialRecipe.Range.unit)
         if let polarity = raw["heightPolarity"] as? Int, polarity == 1 || polarity == -1 {
             recipe.heightPolarity = Int32(polarity)
         }
@@ -458,6 +461,9 @@ public enum MaterialBundle {
             if let digest = material.heightOverrideSHA256 { recipeManifest["height_override_sha256"] = digest }
         }
         if let preset = recipe.materialPreset { recipeManifest["material_preset"] = preset }
+        // As the CLI: the 1.7.0 field is written only when it was applied, so earlier manifests stay identical.
+        let nativeDetail = recipe.nativeDetail(atSize: material.working.size)
+        if nativeDetail > 0 { recipeManifest["native_detail"] = tidy(nativeDetail) }
         if !material.authoredInputs.isEmpty {
             cleanManifest["authored_inputs"] = material.authoredInputs.mapValues { ["file": $0.file, "sha256": $0.sha256] }
         }

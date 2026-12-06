@@ -135,6 +135,7 @@ public struct SurfaceSection: View {
                 ParameterRow(title: String(localized: "Follow colour"), value: $recipe.roughnessAlbedoLimit,
                              range: MaterialRecipe.Range.unit, digits: 2, baseline: baseline.roughnessAlbedoLimit,
                              help: String(localized: "How far roughness may follow the albedo's brightness. Lower values stop dark paint reading as rough; 1 removes the limit."))
+                NativeDetailRow(recipe: $recipe, baseline: baseline)
             }
             ParameterRow(title: String(localized: "Remove baked lighting"), value: $recipe.albedoEqualize,
                          range: MaterialRecipe.Range.albedoEqualize, digits: 2, baseline: baseline.albedoEqualize,
@@ -148,14 +149,61 @@ public struct SurfaceSection: View {
         } header: {
             SectionHeader(title: String(localized: "Surface"), symbol: "circle.lefthalf.filled",
                           modified: recipe.differs(from: baseline, in: Self.keys) ||
-                              recipe.assignedMetalnessEnabled != baseline.assignedMetalnessEnabled) {
-                recipe.reset(Self.keys, to: baseline) { $0.assignedMetalnessEnabled = baseline.assignedMetalnessEnabled }
+                              recipe.assignedMetalnessEnabled != baseline.assignedMetalnessEnabled ||
+                              recipe.nativeDetail != baseline.nativeDetail) {
+                recipe.reset(Self.keys, to: baseline) {
+                    $0.assignedMetalnessEnabled = baseline.assignedMetalnessEnabled
+                    $0.nativeDetail = baseline.nativeDetail
+                }
             }
         }
     }
 
     static var keys: [WritableKeyPath<MaterialRecipe, Float>] {
         [\.roughnessBase, \.roughnessVariation, \.roughnessAlbedoLimit, \.albedoEqualize, \.assignedMetalness]
+    }
+}
+
+/// Roughness micro-contrast at the map's own resolution (algorithm 1.7.0, docs/DERIVATION.md "Native detail").
+/// Automatic turns it on for 4096 and 8192 exports only; the 1024 live preview never changes, because the core leaves
+/// it inert at 1024 and below.
+public struct NativeDetailRow: View {
+    @Binding var recipe: MaterialRecipe
+    let baseline: MaterialRecipe
+
+    public init(recipe: Binding<MaterialRecipe>, baseline: MaterialRecipe) {
+        _recipe = recipe
+        self.baseline = baseline
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: MLTheme.Spacing.xs) {
+            Toggle(isOn: Binding(
+                get: { recipe.nativeDetail == nil },
+                set: { automatic in
+                    withAnimation(MLTheme.Motion.quick) {
+                        recipe.nativeDetail = automatic ? nil : MaterialRecipe.automaticNativeDetail
+                    }
+                }
+            )) {
+                Text("Native detail: automatic")
+            }
+            .help(String(localized: "Automatic adds native roughness detail (0.6) to 4K and 8K exports and leaves smaller sizes unchanged."))
+            if recipe.nativeDetail != nil {
+                ParameterRow(title: String(localized: "Native detail"),
+                             value: Binding(get: { recipe.nativeDetail ?? MaterialRecipe.automaticNativeDetail },
+                                            set: { recipe.nativeDetail = $0 }),
+                             range: MaterialRecipe.Range.unit, digits: 2,
+                             baseline: baseline.nativeDetail ?? MaterialRecipe.automaticNativeDetail,
+                             help: String(localized: "Roughness micro-contrast measured at the export's own resolution, for 4K and 8K maps."))
+            }
+            Text("Large exports otherwise carry no roughness detail finer than a 1K map. Adds micro-contrast at the export's own resolution; no effect at 1024 or below.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Native detail"))
     }
 }
 

@@ -164,6 +164,16 @@
         }
       }
     },
+    "%lld images": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld枚の画像"
+          }
+        }
+      }
+    },
     "%lld materials": {
       "localizations": {
         "ja": {
@@ -206,6 +216,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld件を選択中"
+          }
+        }
+      }
+    },
+    "%lld × %lld px per map.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マップあたり%lld × %lld px。"
           }
         }
       }
@@ -359,6 +379,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "AOの半径"
+          }
+        }
+      }
+    },
+    "About %@ left": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残り約%@"
           }
         }
       }
@@ -574,6 +604,16 @@
         }
       }
     },
+    "Apply the %@ preset (⌥⌘U). Its relief, roughness and AO replace the flat defaults.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」プリセットを適用します（⌥⌘U）。起伏、ラフネス、AOがフラットの既定値に置き換わります。"
+          }
+        }
+      }
+    },
     "Apply “%@”": {
       "localizations": {
         "ja": {
@@ -633,6 +673,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動"
+          }
+        }
+      }
+    },
+    "Automatic adds native roughness detail (0.6) to 4K and 8K exports and leaves smaller sizes unchanged.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動では、4Kと8Kの書き出しにネイティブのラフネスディテール（0.6）を加え、それより小さいサイズは変更しません。"
           }
         }
       }
@@ -819,6 +869,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "一括書き出し"
+          }
+        }
+      }
+    },
+    "Batch progress": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一括処理の進行状況"
           }
         }
       }
@@ -1122,6 +1182,26 @@
         }
       }
     },
+    "Change…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更…"
+          }
+        }
+      }
+    },
+    "Choose": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択"
+          }
+        }
+      }
+    },
     "Choose Folder…": {
       "localizations": {
         "ja": {
@@ -1162,12 +1242,32 @@
         }
       }
     },
+    "Choose a Folder of Images": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像のフォルダを選択"
+          }
+        }
+      }
+    },
     "Choose a Folder to Watch": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "監視するフォルダを選択"
+          }
+        }
+      }
+    },
+    "Choose a Material": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マテリアルを選択"
           }
         }
       }
@@ -1188,6 +1288,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "マテリアルを選んで調整"
+          }
+        }
+      }
+    },
+    "Choose an Export Folder": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書き出し先フォルダを選択"
           }
         }
       }
@@ -1492,6 +1602,16 @@
         }
       }
     },
+    "Current recipe": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在のレシピ"
+          }
+        }
+      }
+    },
     "Cuts a copy in along the lowest-difference seam. Keeps features crisp.": {
       "extractionState": "manual",
       "localizations": {
@@ -1596,6 +1716,36 @@
         }
       }
     },
+    "Derive %lld Images": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld枚の画像を生成"
+          }
+        }
+      }
+    },
+    "Derive Folder": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダを生成"
+          }
+        }
+      }
+    },
+    "Derive Folder…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダを生成…"
+          }
+        }
+      }
+    },
     "Derive Maps": {
       "localizations": {
         "ja": {
@@ -1632,6 +1782,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "${photo}からマテリアルを生成"
+          }
+        }
+      }
+    },
+    "Derive a whole folder of photos at once, or choose Material › Batch Export Eligible Sources to queue every reviewed source with the current recipe.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写真のフォルダをまとめて生成するか、「マテリアル › 対象ソースを一括書き出し」を選んで、確認済みのすべてのソースを現在のレシピでキューに入れます。"
           }
         }
       }
@@ -1744,6 +1904,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "方向"
+          }
+        }
+      }
+    },
+    "Dismiss": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閉じる"
+          }
+        }
+      }
+    },
+    "Dismiss suggestion": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提案を閉じる"
           }
         }
       }
@@ -1868,6 +2048,16 @@
         }
       }
     },
+    "Each file name is matched to a material (brick, teak, steel, concrete…). Check the list before deriving.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各ファイル名をマテリアル（レンガ、チーク、スチール、コンクリートなど）と照合します。生成する前に一覧を確認してください。"
+          }
+        }
+      }
+    },
     "Edge": {
       "extractionState": "manual",
       "localizations": {
@@ -1917,6 +2107,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "推定したレリーフ（16ビット）。"
+          }
+        }
+      }
+    },
+    "Every image derives with the recipe in the inspector, without its masks or authored maps.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべての画像をインスペクタのレシピで生成します（マスクや手作りのマップは除きます）。"
+          }
+        }
+      }
+    },
+    "Every image derives with this material's relief, roughness and AO.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべての画像をこのマテリアルの起伏、ラフネス、AOで生成します。"
           }
         }
       }
@@ -2123,6 +2333,16 @@
         }
       }
     },
+    "Flat (no relief)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フラット（起伏なし）"
+          }
+        }
+      }
+    },
     "Flat / painted": {
       "extractionState": "manual",
       "localizations": {
@@ -2134,12 +2354,32 @@
         }
       }
     },
+    "Flat: no relief": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フラット：起伏なし"
+          }
+        }
+      }
+    },
     "Flattens low-frequency shading in the albedo (delighting).": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "アルベドの低周波の陰影を平坦化します（デライティング）。"
+          }
+        }
+      }
+    },
+    "Folders": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダ"
           }
         }
       }
@@ -2450,6 +2690,16 @@
         }
       }
     },
+    "Images": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像"
+          }
+        }
+      }
+    },
     "Images become sources · .pbrcapture files go to the Camera Inbox": {
       "localizations": {
         "ja": {
@@ -2580,6 +2830,16 @@
         }
       }
     },
+    "Install Neural Texture Studio to compress the bundles into neural textures.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バンドルをニューラルテクスチャに圧縮するには、Neural Texture Studioをインストールしてください。"
+          }
+        }
+      }
+    },
     "Install the MoGe-2 normal model to read mortar, grout and seams as recessed.": {
       "localizations": {
         "ja": {
@@ -2621,6 +2881,16 @@
         }
       }
     },
+    "Keep the current recipe and stop suggesting for this source": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在のレシピのままにして、このソースへの提案をやめる"
+          }
+        }
+      }
+    },
     "Kind": {
       "localizations": {
         "ja": {
@@ -2637,6 +2907,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "大"
+          }
+        }
+      }
+    },
+    "Large exports otherwise carry no roughness detail finer than a 1K map. Adds micro-contrast at the export's own resolution; no effect at 1024 or below.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これがないと、大きな書き出しでも1Kマップより細かいラフネスのディテールは含まれません。書き出し解像度そのものでマイクロコントラストを加えます。1024以下では効果はありません。"
           }
         }
       }
@@ -2710,6 +2990,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "革"
+          }
+        }
+      }
+    },
+    "Less than a minute left": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残り1分未満"
           }
         }
       }
@@ -2855,6 +3145,16 @@
         }
       }
     },
+    "Looks like %@: use the %@ preset?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@のようです。「%@」プリセットを使いますか？"
+          }
+        }
+      }
+    },
     "Mac certificate SHA-256": {
       "localizations": {
         "ja": {
@@ -2918,6 +3218,16 @@
         }
       }
     },
+    "Matched “%@” in the file name": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイル名の「%@」に一致"
+          }
+        }
+      }
+    },
     "Material": {
       "localizations": {
         "ja": {
@@ -2944,6 +3254,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Material Labにはこのモデルが含まれています。インストールしたモデルが優先され、~/Library/Application Support/Material Lab/Models に保存されます。"
+          }
+        }
+      }
+    },
+    "Material Lab writes one .pbrmaterial bundle per image here.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Material Labはここに画像ごとに.pbrmaterialバンドルを1つ書き出します。"
           }
         }
       }
@@ -3235,6 +3555,56 @@
         }
       }
     },
+    "Native detail": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ネイティブディテール"
+          }
+        }
+      }
+    },
+    "Native detail: automatic": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ネイティブディテール：自動"
+          }
+        }
+      }
+    },
+    "Native roughness detail is added at this size (Surface › Native detail).": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このサイズではネイティブのラフネスディテールが加わります（表面 › ネイティブディテール）。"
+          }
+        }
+      }
+    },
+    "Native roughness detail is added automatically at this size.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このサイズではネイティブのラフネスディテールが自動で加わります。"
+          }
+        }
+      }
+    },
+    "Needs about 5 GB of memory per image.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像1枚につき約5 GBのメモリが必要です。"
+          }
+        }
+      }
+    },
     "Neural Engine (recommended)": {
       "localizations": {
         "ja": {
@@ -3335,12 +3705,42 @@
         }
       }
     },
+    "No match in the file name": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイル名に一致なし"
+          }
+        }
+      }
+    },
     "No materials match this filter.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "このフィルタに一致するマテリアルはありません。"
+          }
+        }
+      }
+    },
+    "No relief hint": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起伏なしのヒント"
+          }
+        }
+      }
+    },
+    "No relief: height, normal and AO are blank": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起伏なし：ハイト、ノーマル、AOが空です"
           }
         }
       }
@@ -3407,6 +3807,26 @@
         }
       }
     },
+    "Not Now": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今はしない"
+          }
+        }
+      }
+    },
+    "Not chosen": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未選択"
+          }
+        }
+      }
+    },
     "Not delivered": {
       "extractionState": "manual",
       "localizations": {
@@ -3434,6 +3854,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "まだ何もありません"
+          }
+        }
+      }
+    },
+    "Nothing in the file name names a material, so height, normal and AO will be blank. Choose a fallback material above.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイル名にマテリアル名がないため、ハイト、ノーマル、AOは空になります。上で代わりのマテリアルを選んでください。"
           }
         }
       }
@@ -3492,6 +3922,26 @@
         }
       }
     },
+    "One .pbrmaterial bundle for every photo or colour map in a folder, each with the preset that suits it.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダ内の写真やカラーマップごとに、それぞれに合うプリセットで.pbrmaterialバンドルを1つずつ作ります。"
+          }
+        }
+      }
+    },
+    "One preset for all": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてに同じプリセット"
+          }
+        }
+      }
+    },
     "One-time Material Lab pairing code": {
       "localizations": {
         "ja": {
@@ -3518,6 +3968,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "学習ジオメトリ設定を開く…"
+          }
+        }
+      }
+    },
+    "Open every finished bundle in Neural Texture Studio when the batch ends.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一括処理が終わったら、完成したすべてのバンドルをNeural Texture Studioで開きます。"
           }
         }
       }
@@ -3710,6 +4170,16 @@
         }
       }
     },
+    "Photos or generated colour maps; subfolders are skipped.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写真または生成したカラーマップ。サブフォルダは含みません。"
+          }
+        }
+      }
+    },
     "Pick a material such as Red brick or Brushed steel, then adjust relief, roughness and tiling. Maps update live; ⌘1–9 switch between them, and ⌘Z undoes.": {
       "localizations": {
         "ja": {
@@ -3800,6 +4270,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "準備中…"
+          }
+        }
+      }
+    },
+    "Preset": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プリセット"
+          }
+        }
+      }
+    },
+    "Preset suggestion": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プリセットの提案"
           }
         }
       }
@@ -4527,6 +5017,16 @@
         }
       }
     },
+    "Roughness micro-contrast measured at the export's own resolution, for 4K and 8K maps.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書き出し解像度そのもので測ったラフネスのマイクロコントラスト（4K・8Kマップ向け）。"
+          }
+        }
+      }
+    },
     "Roughness variation": {
       "localizations": {
         "ja": {
@@ -4663,6 +5163,16 @@
         }
       }
     },
+    "Save to": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存先"
+          }
+        }
+      }
+    },
     "Saved recipes": {
       "localizations": {
         "ja": {
@@ -4793,6 +5303,16 @@
         }
       }
     },
+    "Send to Neural Texture Studio": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neural Texture Studioに送る"
+          }
+        }
+      }
+    },
     "Separate base colour, normal, roughness, occlusion, metallic and height maps.": {
       "extractionState": "manual",
       "localizations": {
@@ -4900,6 +5420,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "単一"
+          }
+        }
+      }
+    },
+    "Size": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイズ"
           }
         }
       }
@@ -5192,6 +5722,16 @@
         }
       }
     },
+    "Suggest per file": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルごとに提案"
+          }
+        }
+      }
+    },
     "Sunset": {
       "extractionState": "manual",
       "localizations": {
@@ -5370,6 +5910,16 @@
         }
       }
     },
+    "The flat prior keeps painted and printed surfaces flat. For a photo of a real surface, choose a material.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フラットの事前設定は塗装面や印刷面を平らに保ちます。実際の表面の写真なら、マテリアルを選んでください。"
+          }
+        }
+      }
+    },
     "The folder is missing. Reconnect it or choose another.": {
       "localizations": {
         "ja": {
@@ -5532,6 +6082,16 @@
         }
       }
     },
+    "Time remaining: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残り時間：%@"
+          }
+        }
+      }
+    },
     "Treat the image as tiling when filtering and sampling occlusion.": {
       "localizations": {
         "ja": {
@@ -5645,6 +6205,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quick Look、AR Quick Look、Reality Composer用のUsdPreviewSurfaceマテリアル。"
+          }
+        }
+      }
+    },
+    "Use %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を使う"
           }
         }
       }
@@ -5793,6 +6363,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "濡れ"
+          }
+        }
+      }
+    },
+    "When nothing matches": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一致しない場合"
           }
         }
       }

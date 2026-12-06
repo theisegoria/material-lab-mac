@@ -18,6 +18,7 @@
 		377AEB2E8E85B9AE4D30FB75 /* LearnedGeometrySettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A8D7AC9BA83701C9C9D4042 /* LearnedGeometrySettings.swift */; };
 		3909686981BF3FC49A29DA6C /* CameraInboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84A592B49E87949F8BA5097B /* CameraInboxView.swift */; };
 		446102869D89F7413CD7883C /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = FBC6F1BAB4C0A53D888005C8 /* AppIcon.icns */; };
+		4C6CDF216D94FB277AD3F1AA /* DeriveFolderSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 087B805A1CA02F8FF4C339C7 /* DeriveFolderSheet.swift */; };
 		4C93C43554B0B609DFA5B09E /* ThumbnailProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6758FAD6D3C2154DF25800D3 /* ThumbnailProvider.swift */; };
 		4F631B50B1047E283B6B70B6 /* QuickLookThumbnail.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D89B498975A3DB7C5AC96C9A /* QuickLookThumbnail.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		516F3330D07DA2B8AE22BDFE /* LibraryHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B296C9141D20490EB2AF193 /* LibraryHomeView.swift */; };
@@ -32,6 +33,7 @@
 		8E06BDBD76612297F89C0426 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = CF607F4F493784D4D315BCAF /* Localizable.xcstrings */; };
 		9150C715B46D6E76912A8A9D /* MaterialLabStore+WatchFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9BDA38641187A32A21E2BF5 /* MaterialLabStore+WatchFolder.swift */; };
 		96A1CADE0F16F92E793AF4A2 /* MapPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A271E5FC88FE7679F2223DA /* MapPreview.swift */; };
+		A82CB88CBC2DAED033DE5EA3 /* MaterialLabStore+DeriveFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13705DB6604FAD194465927D /* MaterialLabStore+DeriveFolder.swift */; };
 		AC27F10C0CE5D8AD014FB83A /* LocalLinkIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19220A821856FD4AEB627121 /* LocalLinkIdentity.swift */; };
 		ADF4C13A893229D8760867ED /* MaterialLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63B8B7DAC2C1056306D20198 /* MaterialLibrary.swift */; };
 		AED01BA2FFED40B4D4E376FD /* SnapshotHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F4A89CAB798A1A1EDBB6458 /* SnapshotHarness.swift */; };
@@ -80,8 +82,9 @@
 
 /* Begin PBXFileReference section */
 		0521A1EC094921E84D9DF5DA /* WelcomeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeSheet.swift; sourceTree = "<group>"; };
-		0B864A9207137567694CB2F6 /* matlab */ = {isa = PBXFileReference; lastKnownFileType = folder; name = matlab; path = ../..; sourceTree = SOURCE_ROOT; };
+		087B805A1CA02F8FF4C339C7 /* DeriveFolderSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeriveFolderSheet.swift; sourceTree = "<group>"; };
 		0E912BFEE3D8D49DF632DFD7 /* MaterialLabStore+Compose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MaterialLabStore+Compose.swift"; sourceTree = "<group>"; };
+		13705DB6604FAD194465927D /* MaterialLabStore+DeriveFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MaterialLabStore+DeriveFolder.swift"; sourceTree = "<group>"; };
 		14154EBCA21F8FAC8CC6FC50 /* MaterialDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialDetail.swift; sourceTree = "<group>"; };
 		19220A821856FD4AEB627121 /* LocalLinkIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalLinkIdentity.swift; sourceTree = "<group>"; };
 		1A271E5FC88FE7679F2223DA /* MapPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapPreview.swift; sourceTree = "<group>"; };
@@ -119,6 +122,7 @@
 		EC4EF5D29ECD1219A7EC7515 /* IntentEntities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntentEntities.swift; sourceTree = "<group>"; };
 		F01BB7501BCB11B432D2D9E7 /* Sounds */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Sounds; path = Resources/Sounds; sourceTree = SOURCE_ROOT; };
 		F94A2E6E7BD1BBD977F5DF6C /* WatchFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchFolder.swift; sourceTree = "<group>"; };
+		0B864A9207137567694CB2F6 /* matlab */ = {isa = PBXFileReference; lastKnownFileType = folder; name = matlab; path = ../..; sourceTree = SOURCE_ROOT; };
 		FBC6F1BAB4C0A53D888005C8 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -200,6 +204,7 @@
 				2F6DF441A2F0B33EF6FEDF7B /* LearnedModelStore.swift */,
 				D1012C4416C8FB563A4BE511 /* MaterialLabStore.swift */,
 				0E912BFEE3D8D49DF632DFD7 /* MaterialLabStore+Compose.swift */,
+				13705DB6604FAD194465927D /* MaterialLabStore+DeriveFolder.swift */,
 				632B4C8743ED45A85D993F51 /* MaterialLabStore+Library.swift */,
 				E9BDA38641187A32A21E2BF5 /* MaterialLabStore+WatchFolder.swift */,
 			);
@@ -248,6 +253,7 @@
 				1ECA09FDF7A177A77FBB2D1E /* BatchQueueView.swift */,
 				84A592B49E87949F8BA5097B /* CameraInboxView.swift */,
 				B3BAEA2F90BDD94770BFDA3E /* ContentView.swift */,
+				087B805A1CA02F8FF4C339C7 /* DeriveFolderSheet.swift */,
 				60071830D2C9454E7CF9A4B6 /* ExportSheet.swift */,
 				1A8D7AC9BA83701C9C9D4042 /* LearnedGeometrySettings.swift */,
 				3B296C9141D20490EB2AF193 /* LibraryHomeView.swift */,
@@ -422,6 +428,7 @@
 				3909686981BF3FC49A29DA6C /* CameraInboxView.swift in Sources */,
 				C3B0F2AA7B7A84062F8C05E9 /* CaptureInbox.swift in Sources */,
 				1F2AA18C6653842BCE01AA55 /* ContentView.swift in Sources */,
+				4C6CDF216D94FB277AD3F1AA /* DeriveFolderSheet.swift in Sources */,
 				E5DC10C183D97F8D368AC653 /* ExportSheet.swift in Sources */,
 				53231A0BDAB9AC7C75F9F659 /* IntentEntities.swift in Sources */,
 				377AEB2E8E85B9AE4D30FB75 /* LearnedGeometrySettings.swift in Sources */,
@@ -436,6 +443,7 @@
 				659C861E4676D4EDE26E37C2 /* MaterialIntents.swift in Sources */,
 				68B4B5B1D944EE67871AA63F /* MaterialLabApp.swift in Sources */,
 				243442F8511827B762227979 /* MaterialLabStore+Compose.swift in Sources */,
+				A82CB88CBC2DAED033DE5EA3 /* MaterialLabStore+DeriveFolder.swift in Sources */,
 				5768A74FAC995DA06D289F68 /* MaterialLabStore+Library.swift in Sources */,
 				9150C715B46D6E76912A8A9D /* MaterialLabStore+WatchFolder.swift in Sources */,
 				5A121A4AD3106935F697FB1C /* MaterialLabStore.swift in Sources */,

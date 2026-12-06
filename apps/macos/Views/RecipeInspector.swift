@@ -25,23 +25,18 @@ struct SourceRecipeInspector: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .help("Basic shows the controls most materials need; Advanced shows every parameter.")
+                if let suggestion = store.presetSuggestion {
+                    PresetSuggestionCallout(suggestion: suggestion,
+                                            accept: { withAnimation(MLTheme.Motion.state) { store.acceptPresetSuggestion() } },
+                                            dismiss: { withAnimation(MLTheme.Motion.state) { store.dismissPresetSuggestion() } })
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                } else if store.showsFlatReliefHint {
+                    FlatReliefHint(store: store)
+                        .transition(.opacity)
+                }
                 LabeledContent("Material") {
                     Menu {
-                        ForEach(LibraryPreset.byCategory, id: \.category) { group in
-                            Section(group.category) {
-                                ForEach(group.presets) { preset in
-                                    Button {
-                                        store.chooseLibraryPreset(preset)
-                                    } label: {
-                                        if store.recipe.materialPreset == preset.id {
-                                            Label(preset.title, systemImage: "checkmark")
-                                        } else {
-                                            Text(preset.title)
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        LibraryPresetMenuItems(store: store)
                     } label: {
                         Label(LibraryPreset.named(store.recipe.materialPreset)?.title ?? "Choose…",
                               systemImage: LibraryPreset.named(store.recipe.materialPreset)?.symbol ?? "square.stack.3d.up")
@@ -194,6 +189,114 @@ struct SourceRecipeInspector: View {
 
 
 
+
+/// Every library preset by category, with the current one checked (the Material menu and the flat-relief fix).
+private struct LibraryPresetMenuItems: View {
+    let store: MaterialLabStore
+
+    var body: some View {
+        ForEach(LibraryPreset.byCategory, id: \.category) { group in
+            Section(group.category) {
+                ForEach(group.presets) { preset in
+                    Button {
+                        store.chooseLibraryPreset(preset)
+                    } label: {
+                        if store.recipe.materialPreset == preset.id {
+                            Label(preset.title, systemImage: "checkmark")
+                        } else {
+                            Text(preset.title)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// "Looks like brick: use the Red brick preset?" Applied only when the user accepts; dismissing it is remembered.
+private struct PresetSuggestionCallout: View {
+    let suggestion: PresetSuggestion
+    let accept: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: MLTheme.Spacing.xs) {
+            Image(systemName: suggestion.preset.symbol)
+                .font(.title3)
+                .foregroundStyle(.tint)
+                .frame(width: MLTheme.Spacing.l)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: MLTheme.Spacing.xs) {
+                Text("Looks like \(suggestion.matchedWord): use the \(suggestion.preset.title) preset?")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: MLTheme.Spacing.xs) {
+                    Button("Use \(suggestion.preset.title)", action: accept)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .keyboardShortcut("u", modifiers: [.command, .option])
+                        .help("Apply the \(suggestion.preset.title) preset (⌥⌘U). Its relief, roughness and AO replace the flat defaults.")
+                    Button("Not Now", action: dismiss)
+                        .buttonStyle(.borderless)
+                        .controlSize(.small)
+                        .help("Keep the current recipe and stop suggesting for this source")
+                }
+            }
+            Spacer(minLength: 0)
+            Button(action: dismiss) {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("Dismiss suggestion")
+            .help("Dismiss")
+        }
+        .padding(MLTheme.Spacing.s)
+        .background(MLTheme.Palette.accent.opacity(0.10), in: .rect(cornerRadius: MLTheme.Radius.thumbnail))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Preset suggestion")
+        .accessibilityIdentifier("preset-suggestion")
+    }
+}
+
+/// The source derives on the flat prior with no material, so height, normal and AO came out constant.
+private struct FlatReliefHint: View {
+    let store: MaterialLabStore
+
+    var body: some View {
+        HStack(alignment: .top, spacing: MLTheme.Spacing.xs) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.title3)
+                .foregroundStyle(MLTheme.Palette.warning)
+                .frame(width: MLTheme.Spacing.l)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: MLTheme.Spacing.xs) {
+                Text("No relief: height, normal and AO are blank")
+                    .font(.callout.weight(.semibold))
+                Text("The flat prior keeps painted and printed surfaces flat. For a photo of a real surface, choose a material.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Menu {
+                    LibraryPresetMenuItems(store: store)
+                } label: {
+                    Label("Choose a Material", systemImage: "square.stack.3d.up")
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .fixedSize()
+                .accessibilityIdentifier("flat-relief-fix")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(MLTheme.Spacing.s)
+        .background(MLTheme.Palette.warning.opacity(0.10), in: .rect(cornerRadius: MLTheme.Radius.thumbnail))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("No relief hint")
+    }
+}
 
 private struct AttachmentRow: View {
     let title: String

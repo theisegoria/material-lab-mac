@@ -49,6 +49,8 @@ struct ScreenRenderTests {
         recipe.heightStrength = 0.3
         try Self.render(InspectorPreview(recipe: recipe, advanced: false), "inspector-basic", size: CGSize(width: 340, height: 900))
         try Self.render(InspectorPreview(recipe: recipe, advanced: true), "inspector-advanced", size: CGSize(width: 340, height: 1400))
+        try Self.render(NativeDetailPreview(detail: nil), "native-detail-automatic", size: CGSize(width: 340, height: 200))
+        try Self.render(NativeDetailPreview(detail: 0.8), "native-detail-manual", size: CGSize(width: 340, height: 260))
         try Self.render(StripPreview(material: material), "map-strip", size: CGSize(width: 900, height: 140))
         try Self.render(StripPreview(material: nil), "map-strip-empty", size: CGSize(width: 900, height: 140))
         try Self.render(HStack(spacing: 24) {
@@ -69,6 +71,18 @@ private struct InspectorPreview: View {
     @State var advanced: Bool
     var body: some View {
         RecipeInspector(recipe: $recipe, baseline: MaterialEngine.defaultRecipe(for: .stone), advanced: $advanced)
+    }
+}
+
+private struct NativeDetailPreview: View {
+    @State var recipe: MaterialRecipe
+    init(detail: Float?) {
+        var recipe = MaterialEngine.defaultRecipe(for: .stone)
+        recipe.nativeDetail = detail
+        _recipe = State(initialValue: recipe)
+    }
+    var body: some View {
+        Form { NativeDetailRow(recipe: $recipe, baseline: MaterialEngine.defaultRecipe(for: .stone)) }.formStyle(.grouped)
     }
 }
 
