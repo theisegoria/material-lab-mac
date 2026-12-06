@@ -306,9 +306,13 @@ final class MaterialCaptureUITests: XCTestCase {
         let material = app.buttons["material-preset"]
         XCTAssertTrue(material.waitForExistence(timeout: 10))
         material.tap()
-        let brick = app.buttons["material-preset-red-brick"]
+        // MARKETING_PRESET picks the material library entry for the hero photo (a preset id; default red-brick).
+        let presetID = ProcessInfo.processInfo.environment["MARKETING_PRESET"] ?? "red-brick"
+        let brick = app.buttons["material-preset-\(presetID)"]
         XCTAssertTrue(brick.waitForExistence(timeout: 10))
         shot("08-materials", settle: 2, top: false)
+        var presetSwipes = 0
+        while !brick.isHittable && presetSwipes < 12 { app.swipeUp(velocity: .slow); presetSwipes += 1 }
         brick.tap()
         shot("09-recipe", settle: 2, top: false)
         let yourMaps = app.switches["hand-made-albedo"]
