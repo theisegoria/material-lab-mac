@@ -11,7 +11,7 @@ A Mac import validates a .pbrcapture file, saves it in the separate camera inbox
 
 ## Algorithm versions and recipe fields
 
-Both formats carry the core algorithm version (`algorithm_version` / `algorithmVersion`). Validators accept `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0` and `1.6.0`. A field introduced by a version is required from that version on unless marked optional; optional fields may not appear before their version:
+Both formats carry the core algorithm version (`algorithm_version` / `algorithmVersion`). Validators accept `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0` and `1.7.0`. A field introduced by a version is required from that version on unless marked optional; optional fields may not appear before their version:
 
 | Since | `.pbrmaterial` recipe (snake_case) | `.pbrcapture` recipe (camelCase) | Range |
 | --- | --- | --- | --- |
@@ -29,6 +29,7 @@ Both formats carry the core algorithm version (`algorithm_version` / `algorithmV
 | 1.6.0 (optional) | `learned_form_amplitude` | — | 0–2; absent means the preset default (1, flat 0) |
 | 1.6.0 (optional) | `baked_light_removal` | — | 0–1; absent means the preset default (1, flat 0) |
 | 1.6.0 (optional) | `detail_evenness` | — | 0–1; absent means the preset default (0; industrial presets 0.3–0.5) |
+| 1.7.0 (optional) | `native_detail` | — | 0–1; absent means 0 (off). Written only when set |
 
 Algorithm 1.3.0 keeps the recipe fields but changes three meanings: `ao_radius_pixels` is in pixels of a 1024² reference (it scales with the tile), `height_strength` scales a per-preset target rms surface slope instead of a luminance difference, and `normal_strength` scales the whole estimated surface (normals, AO, diagnostics and the height span). Estimated height is **range-normalized** (lowest point 0, highest 65535) instead of centred on 0.5, so a 1.3.0 `.pbrmaterial` manifest must carry a top-level `relief` object:
 

@@ -255,3 +255,20 @@ Core tests always run with assertions, including Release builds. They check:
 - cancellation, malformed input, and out-of-range parameters.
 
 CLI validation checks manifest fields and map hashes. GUI, simulator, physical camera, and device link tests have distinct evidence levels; a build does not validate a real iPhone camera or network permission flow.
+
+## Native detail (1.7.0)
+
+Every spatial scale in the core is defined at a 1024-pixel reference and scaled with the tile, so a 512 preview and a
+4K export describe the same surface. That keeps a material consistent across sizes, but it also means a 4K export
+carries no roughness detail finer than a 1K one: the roughness cues (micro-contrast, facets, curvature) are blurred at
+reference radii, which are 4 pixels wide at 4096.
+
+`native_detail` (0–1, default 0) adds a second micro-contrast cue measured at the map's own resolution (a 1-pixel
+high-pass of log luminance, rms over 1 pixel). It is standardised and added to the roughness cue with weight
+`2 × native_detail` before the cue is standardised again, so the roughness keeps its preset mean and spread. The
+albedo-independence step then applies as before. It changes nothing at 1024 or below, and nothing at all when 0.
+Normals, height, AO and the masks are untouched. Measured on a 4096² teak photograph (wood-planks preset): the
+roughness map's finest-octave rms share rises from 0.061 to 0.182, while the albedo's is 0.535. Normals already carry
+the photo's finest octave (1.1× the albedo's share).
+
+CLI: `--native-detail 0..1`. Manifests record the field only when it is set, so 1.6.0 bundles are unchanged.

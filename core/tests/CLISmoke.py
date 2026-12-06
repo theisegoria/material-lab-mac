@@ -174,7 +174,7 @@ def main() -> None:
         assert manifest["maps"]["normal"]["pixel_format"] == "rgba8_linear_png"
         assert "orm" in manifest["maps"] and "bent_normal" in manifest["maps"]
         # 1.3.0: estimated height is range-normalized and the manifest records the depth it spans.
-        assert manifest["algorithm_version"] == "1.6.0"
+        assert manifest["algorithm_version"] == "1.7.0"
         assert manifest["recipe"]["albedo_repair"] == "off" and "albedo_repair" not in manifest
         relief = manifest["relief"]
         assert relief["height_span_tile_widths"] > 0 and relief["rms_slope"] > 0
@@ -971,7 +971,7 @@ def main() -> None:
 
         # CLI 1.5.0: --version names the core, the commit it was built from and the learned model it would use.
         version = run(cli, "--version").stdout.splitlines()
-        assert version[0].startswith("material-lab 1.6.0 (derivation core 1.6.0; build ") and version[1].startswith("learned model: ")
+        assert version[0].startswith("material-lab 1.6.0 (derivation core 1.7.0; build ") and version[1].startswith("learned model: ")
         # Data maps are read as numbers: a gAMA 1.0 normal map (how Material Lab writes normals) round-trips exactly.
         data_maps = root / "data-maps"
         data_maps.mkdir()

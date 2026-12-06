@@ -114,6 +114,10 @@ typedef struct PBRLabRecipe {
                                      // albedo (it still shapes the relief), [0,1]; 0 keeps the albedo as conditioned.
     float detail_evenness;           // Lifts fine relief in quiet regions (paint, plate faces) toward the tile's level, by
                                      // (tile rms / local rms)^evenness, at most 4x, [0,1]; 0 = off (the default recipe).
+    // Added in 1.7.0 (docs/DERIVATION.md, "Native detail"). Zero reproduces 1.6.0 exactly.
+    float native_detail;             // Every spatial scale is defined at a 1024 px reference, so a 4K export describes the
+                                     // same surface as a 1K preview. This adds roughness micro-contrast measured at the
+                                     // map's own resolution (1 px), weighted by this, [0,1]; no effect at 1024 or below.
 } PBRLabRecipe;
 
 typedef struct PBRLabMap {

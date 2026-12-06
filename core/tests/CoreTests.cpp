@@ -44,7 +44,7 @@ int main() {
     constexpr unsigned n = 32;
     auto source = solid(n, 128);
     auto recipe = PBRLabDefaultRecipe(PBRLabPresetFlat);
-    assert(std::strcmp(PBRLabVersion(), "1.6.0") == 0);
+    assert(std::strcmp(PBRLabVersion(), "1.7.0") == 0);
     auto* flat = derive(source, n, recipe);
     auto a = map(flat, PBRLabMapAlbedo), hm = map(flat, PBRLabMapHeight);
     auto no = map(flat, PBRLabMapNormal), ro = map(flat, PBRLabMapRoughness);
@@ -1146,5 +1146,56 @@ int main() {
     assert(!PBRLabDerive(&in, &bad, nullptr, nullptr, error, sizeof(error)));
     in.width = 0;
     assert(!PBRLabDerive(&in, &recipe, nullptr, nullptr, error, sizeof(error)));
+    // 1.7.0 native detail: above the 1024 reference it adds roughness micro-contrast at the map's own resolution;
+    // at 1024 it changes nothing, and off it changes nothing anywhere.
+    {
+        auto grain = [](unsigned n) {
+            std::vector<uint8_t> px(size_t(n) * n * 4);
+            uint32_t state = 12345u;
+            for (unsigned y = 0; y < n; ++y) for (unsigned x = 0; x < n; ++x) {
+                state = state * 1664525u + 1013904223u;
+                const double coarse = 0.5 + 0.25 * std::sin(x * 6.2831853 / 256.0) * std::cos(y * 6.2831853 / 192.0);
+                const double fine = ((state >> 8) & 0xff) / 255.0 - 0.5;   // 1 px grain
+                const int value = std::clamp(int(std::lround((coarse + 0.18 * fine) * 255)), 0, 255);
+                const size_t i = (size_t(y) * n + x) * 4;
+                px[i] = px[i + 1] = px[i + 2] = uint8_t(value); px[i + 3] = 255;
+            }
+            return px;
+        };
+        auto finestOctave = [](const PBRLabMap& rm, unsigned n) {   // finest-octave rms share of the roughness map
+            double total = 0, residual = 0, mean = 0;
+            for (size_t i = 0; i < size_t(n) * n; ++i) mean += rm.pixels[i * 4];
+            mean /= double(n) * n;
+            for (unsigned y = 0; y + 1 < n; y += 2) for (unsigned x = 0; x + 1 < n; x += 2) {
+                auto at = [&](unsigned xx, unsigned yy) { return double(rm.pixels[(size_t(yy) * n + xx) * 4]); };
+                const double avg = (at(x, y) + at(x + 1, y) + at(x, y + 1) + at(x + 1, y + 1)) / 4;
+                for (auto [xx, yy] : {std::pair{x, y}, {x + 1, y}, {x, y + 1}, {x + 1, y + 1}}) {
+                    residual += std::pow(at(xx, yy) - avg, 2); total += std::pow(at(xx, yy) - mean, 2);
+                }
+            }
+            return std::sqrt(residual / std::max(total, 1e-9));
+        };
+        auto off = PBRLabDefaultRecipe(PBRLabPresetStone);
+        auto on = off; on.native_detail = 1;
+        // At the reference size the option is inert: byte-identical roughness.
+        const auto small = grain(1024);
+        auto* a = derive(small, 1024, off); auto* b = derive(small, 1024, on);
+        const auto ra = map(a, PBRLabMapRoughness), rb = map(b, PBRLabMapRoughness);
+        assert(std::memcmp(ra.pixels, rb.pixels, size_t(1024) * 1024 * 4) == 0);
+        PBRLabFreeResult(a); PBRLabFreeResult(b);
+        // Above it, the roughness gains real finest-octave detail; normals and height are untouched.
+        const auto large = grain(2048);
+        auto* c = derive(large, 2048, off); auto* d = derive(large, 2048, on);
+        const double before = finestOctave(map(c, PBRLabMapRoughness), 2048), after = finestOctave(map(d, PBRLabMapRoughness), 2048);
+        std::cout << "native detail: roughness finest-octave share " << before << " -> " << after << "\n";
+        assert(after > before * 1.5);
+        const auto nc = map(c, PBRLabMapNormal), nd = map(d, PBRLabMapNormal);
+        assert(std::memcmp(nc.pixels, nd.pixels, size_t(2048) * 2048 * 4) == 0);
+        auto bad = off; bad.native_detail = 1.5f;
+        char why[256];
+        PBRLabInput input{small.data(), 1024 * 4, nullptr, 0, nullptr, 0, 1024, 1024, nullptr, 0};
+        assert(!PBRLabDerive(&input, &bad, nullptr, nullptr, why, sizeof(why)));
+        PBRLabFreeResult(c); PBRLabFreeResult(d);
+    }
     std::cout << "Material Lab core tests passed\n";
 }

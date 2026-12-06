@@ -19,7 +19,7 @@ std::string presetName(PBRLabPreset p) {
 
 // The recipe as written into bundle manifests and by --save-recipe (snake_case).
 NSDictionary* recipeDictionary(const PBRLabRecipe& r) {
-    return @{
+    NSDictionary* base = @{
         @"preset": @(presetName(r.preset).c_str()),
         @"height_strength": @(r.height_strength),
         @"height_polarity": @(r.height_polarity),
@@ -46,6 +46,10 @@ NSDictionary* recipeDictionary(const PBRLabRecipe& r) {
         @"seamless_mode": r.seamless_mode == 1 ? @"cut" : @"blend",
         @"albedo_repair": @[@"off", @"blend", @"quilt", @"auto"][r.albedo_repair]
     };
+    if (r.native_detail <= 0) return base;  // 1.7.0's field is written only when set, so 1.6.0 manifests stay identical.
+    NSMutableDictionary* recipe = [base mutableCopy];
+    recipe[@"native_detail"] = @(r.native_detail);
+    return recipe;
 }
 
 float Raster::at(uint32_t x, uint32_t y, int c) const {

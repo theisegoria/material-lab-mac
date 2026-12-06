@@ -342,6 +342,7 @@ constexpr const char* kUsage =
     "    the repaired albedo feeds every derived map and the learned estimator (auto: quilt unless its cut is costly)\n"
     "  --metalness 0..1  --relief-mask-r8 RAW  --height-override-r16le RAW\n"
     "  --tile-metres 0..64 (physical tile width; 0 = unknown, 1 m)  --mid-relief-share 0..0.8 (4-30 mm relief floor)\n"
+    "  --native-detail 0..1 (4K/8K exports: roughness micro-contrast at the map's own resolution; default 0)\n"
     "  --roughness-albedo-limit 0..1 (max roughness/luminance correlation; 1 off)  --substrate-relief 0..1 (flat preset)\n"
     "Authored inputs (artist-made images; resampled to the source size):\n"
     "  --authored  the input is a hand-made albedo (recorded as authored)\n"
@@ -424,6 +425,7 @@ PBRLabRecipe recipeFromObject(NSDictionary* r) {
     num("learned_form_amplitude", "learnedFormAmplitude", recipe.learned_form_amplitude);
     num("baked_light_removal", "bakedLightRemoval", recipe.baked_light_removal);
     num("detail_evenness", "detailEvenness", recipe.detail_evenness);
+    num("native_detail", "nativeDetail", recipe.native_detail);
     if (id polarity = field("height_polarity", "heightPolarity")) {
         if (!unitPolarity(polarity)) throw std::runtime_error("recipe field height_polarity must be 1 or -1");
         recipe.height_polarity = [polarity intValue];
@@ -537,6 +539,7 @@ Options parse(int argc, const char** argv) {
         else if (flag == "--learned-form-amplitude") recipeNumber(&PBRLabRecipe::learned_form_amplitude);
         else if (flag == "--baked-light-removal") recipeNumber(&PBRLabRecipe::baked_light_removal);
         else if (flag == "--detail-evenness") recipeNumber(&PBRLabRecipe::detail_evenness);
+        else if (flag == "--native-detail") recipeNumber(&PBRLabRecipe::native_detail);
         else if (flag == "--seamless-mode") {
             std::string mode = value();
             if (mode != "cut" && mode != "blend") throw std::runtime_error("--seamless-mode must be cut or blend");
@@ -1549,7 +1552,7 @@ void deriveOne(const fs::path& inputPath, const fs::path& outputPath, const std:
 
 // ---------------------------------------------------------------------------------------------
 // Bundle validation.
-// version: 0 = 1.0.0, 1 = 1.1.0, 2 = 1.2.0, 3 = 1.3.0, 4 = 1.4.0, 5 = 1.5.0, 6 = 1.6.0. Fields introduced by a version are required from it on.
+// version: 0 = 1.0.0, 1 = 1.1.0, 2 = 1.2.0, 3 = 1.3.0, 4 = 1.4.0, 5 = 1.5.0, 6 = 1.6.0, 7 = 1.7.0. Fields introduced by a version are required from it on.
 int algorithmLevel(NSString* algorithm) {
     if ([algorithm isEqualToString:@"1.0.0"]) return 0;
     if ([algorithm isEqualToString:@"1.1.0"]) return 1;
@@ -1558,6 +1561,7 @@ int algorithmLevel(NSString* algorithm) {
     if ([algorithm isEqualToString:@"1.4.0"]) return 4;
     if ([algorithm isEqualToString:@"1.5.0"]) return 5;
     if ([algorithm isEqualToString:@"1.6.0"]) return 6;
+    if ([algorithm isEqualToString:@"1.7.0"]) return 7;
     return -1;
 }
 bool validateRecipe(NSDictionary* recipe, bool snakeCase, int level, std::string& why) {
@@ -1595,6 +1599,7 @@ bool validateRecipe(NSDictionary* recipe, bool snakeCase, int level, std::string
         {"learned_form_amplitude", "learnedFormAmplitude", 0, 2, 6},
         {"baked_light_removal", "bakedLightRemoval", 0, 1, 6},
         {"detail_evenness", "detailEvenness", 0, 1, 6},
+        {"native_detail", "nativeDetail", 0, 1, 7},
     };
     for (const auto& range : v15) {
         id value = recipe[key(range.snake, range.camel)];

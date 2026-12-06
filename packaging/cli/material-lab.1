@@ -82,6 +82,10 @@ Largest allowed correlation between roughness and brightness, so dark paint is n
 Physical width of the tile (0 = unknown, taken as 1 m) and the least share of the surface slope kept in 4-30 mm relief such as seams, fasteners and dents (default 0.35; 0 turns it off).
 .It Fl -substrate-relief Ar 0..1
 Flat preset only: a slight, artwork-independent unevenness of the printed or painted surface (default 0).
+.It Fl -native-detail Ar 0..1
+At 4096 or 8192, add roughness micro-contrast measured at the map's own resolution. Every other spatial scale is
+defined at a 1024 pixel reference, so without it a 4K export describes the same surface as a 1K preview (default 0,
+no effect at 1024 or below).
 .It Fl -detail-evenness Ar 0..1
 Lift fine relief in quiet regions, such as paint or plate faces, toward the level of the busiest regions (at most
 4 times; default 0, the Industrial presets 0.3 to 0.5).

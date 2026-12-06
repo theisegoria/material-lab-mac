@@ -53,6 +53,7 @@ constexpr double kMeasuredMinDetailFraction = 0.35;
 constexpr float kAOExaggeration = 3.0f;        // GTAO depth relative to the normal-map surface at ao_strength 1.
 constexpr float kCavityGain = 1.5f;            // Curvature (reference pixels of depth) to cavity/convexity.
 constexpr float kRoughnessSpread = 0.25f;      // Roughness standard deviation at roughness_variation 1.
+constexpr float kNativeDetailWeight = 2.0f;    // 1.7.0: native micro-contrast's weight in the roughness cue at native_detail 1.
 constexpr float kRoughnessCavityWeight = 0.45f, kRoughnessContrastWeight = 0.35f, kRoughnessFacetWeight = 0.3f;
 constexpr int kAOSlices = 8;        // Two-sided slices: 16 horizon directions.
 // 1.5.0. Mid-scale relief: the band (millimetres) that survives at viewing distance, its default minimum share of the
@@ -303,7 +304,7 @@ bool valid(const PBRLabInput *in, const PBRLabRecipe *r, std::string &why) {
         !in01(r->guide_normal_weight, 1) || r->seamless_mode > 1 || r->albedo_repair > 3 ||
         !in01(r->mid_relief_share, .8f) || !in01(r->tile_metres, 64) || !in01(r->roughness_albedo_limit, 1) ||
         !in01(r->substrate_relief, 1) || !in01(r->learned_form_amplitude, 2) || !in01(r->baked_light_removal, 1) ||
-        !in01(r->detail_evenness, 1)) {
+        !in01(r->detail_evenness, 1) || !in01(r->native_detail, 1)) {
         why = "recipe contains an invalid preset or out-of-range parameter"; return false;
     }
     return true;
@@ -908,7 +909,7 @@ struct PBRLabResult {
     PBRLabAlbedoRepairInfo repair{};
 };
 
-extern "C" const char *PBRLabVersion(void) { return "1.6.0"; }
+extern "C" const char *PBRLabVersion(void) { return "1.7.0"; }
 
 namespace {
 // Baked lighting (1.6.0, docs/DERIVATION.md "Baked lighting"). Generated and photographed colour maps often carry the
@@ -1023,6 +1024,7 @@ extern "C" PBRLabRecipe PBRLabDefaultRecipe(PBRLabPreset preset) {
     r.learned_form_amplitude = r.preset == PBRLabPresetFlat ? 0.0f : 1.0f;
     r.baked_light_removal = r.preset == PBRLabPresetFlat ? 0.0f : 1.0f;
     r.detail_evenness = 0.0f;
+    r.native_detail = 0.0f;  // 1.7.0: off by default, so the default recipe reproduces 1.6.0.
     return r;
 }
 
@@ -1433,6 +1435,16 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
         const auto range = roughnessRange(recipe->preset);
         const float roughLo = std::min(range[0], recipe->roughness_base), roughHi = std::max(range[1], recipe->roughness_base);
         if (recipe->roughness_variation > 0) {
+            // 1.7.0 native detail: micro-contrast at the map's own resolution (1 px), which the reference-scaled cues
+            // below cannot carry above 1024 px. Computed only when it can add something, so 1.6.0 output is unchanged.
+            std::vector<float> nativeContrast;
+            if (recipe->native_detail > 0 && radius(2) > 2) {
+                const auto nativeFine = smoothBlur(logLum, width, height, 1, tiled);
+                nativeContrast.resize(count);
+                for (size_t i = 0; i < count; ++i) { float d = logLum[i] - nativeFine[i]; nativeContrast[i] = d * d; }
+                nativeContrast = smoothBlur(std::move(nativeContrast), width, height, 1, tiled);
+                for (auto &c : nativeContrast) c = std::sqrt(std::max(c, 0.0f));
+            }
             auto fine = smoothBlur(logLum, width, height, radius(2), tiled);
             std::vector<float> contrast(count);
             for (size_t i = 0; i < count; ++i) { float d = logLum[i] - fine[i]; contrast[i] = d * d; }
@@ -1458,6 +1470,11 @@ extern "C" PBRLabResult *PBRLabDerive(const PBRLabInput *input, const PBRLabReci
                 cue[i] = -kRoughnessCavityWeight * smoothCurvature[i] + kRoughnessContrastWeight * cue[i] -
                          kRoughnessFacetWeight * facet[i];
             release(facet); release(smoothCurvature);
+            if (!nativeContrast.empty()) {
+                standardize(nativeContrast);
+                for (size_t i = 0; i < count; ++i) cue[i] += kNativeDetailWeight * recipe->native_detail * nativeContrast[i];
+                release(nativeContrast);
+            }
             standardize(cue);
             const float amplitude = recipe->roughness_variation * kRoughnessSpread;
             for (size_t i = 0; i < count; ++i)
