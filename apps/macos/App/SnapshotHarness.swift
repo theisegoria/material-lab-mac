@@ -37,6 +37,11 @@ enum SnapshotHarness {
         let directory = URL(fileURLWithPath: directoryPath, isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let prefix = environment["MATERIAL_LAB_SNAPSHOT_PREFIX"] ?? "macos-1.1"
+        if environment["MATERIAL_LAB_SNAPSHOT_PARITY"] == "1" {
+            await exportPresetForParity(store: store, directory: directory)
+            NSApp.terminate(nil)
+            return
+        }
         try? await Task.sleep(for: .seconds(1.5))
         if let sourcePath = environment["MATERIAL_LAB_SNAPSHOT_SOURCE"] {
             let source = MaterialSource(
@@ -208,6 +213,35 @@ enum SnapshotHarness {
             await capture(directory.appendingPathComponent("\(prefix)-link-\(appearanceName).png"))
         }
         NSApp.terminate(nil)
+    }
+
+    /// Runs the capture-to-bundle comparison with the preset's recipe and skips the marketing renders.
+    private static func exportPresetForParity(store: MaterialLabStore, directory: URL) async {
+        guard let path = environment["MATERIAL_LAB_SNAPSHOT_SOURCE"],
+              let preset = LibraryPreset.named(environment["MATERIAL_LAB_SNAPSHOT_LIBRARY_PRESET"]) else {
+            print("parity export needs a source and library preset")
+            return
+        }
+        let source = MaterialSource(id: "snapshot:\(path)", url: URL(fileURLWithPath: path),
+                                    semanticLabel: preset.id, category: preset.category,
+                                    origin: .imported, reviewStatus: "reviewed", originalEnvelopeURL: nil)
+        store.sources.insert(source, at: 0)
+        store.selectSource(source.id)
+        store.setRecipeSilently(.library(preset))
+        store.deriveSelected()
+        await waitForDerivation(store)
+        guard store.derivedIsCurrent, let material = store.currentMaterial else {
+            print("parity derivation failed:", store.derivationError ?? store.status)
+            return
+        }
+        let folder = environment["MATERIAL_LAB_SNAPSHOT_EXPORT"].map { URL(fileURLWithPath: $0) } ?? directory
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let bundle = try MaterialBundle.export(material, into: folder)
+            print("exported:", bundle.path)
+        } catch {
+            print("parity export failed:", error.localizedDescription)
+        }
     }
 
     /// Self-check for coarse-first learned geometry: time to the first learned result and to the refined one.

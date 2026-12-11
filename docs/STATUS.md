@@ -52,6 +52,27 @@ The gated Kit memory workload derives an industrial `bare-sheet-metal` fixture w
 
 The runs shared the host with builds and tests, so the elapsed times document those runs. Core-encoded 8K physical footprint scaled to 3.98 times the measured 4K footprint and stayed within the 5 GiB budget.
 
+### Mac, iPhone, and CLI preset parity
+
+The Mac snapshot harness, iPhone 17 Pro simulator on iOS 27.0, and CLI `--preset` used the same opaque 1024² sRGB PNG. All nine bundles passed `material-lab --validate`. The three writers produced identical PNG bytes and manifest map digests for every exported role.
+
+Each cell shows the maximum and mean absolute sample difference, in 8-bit channel units. The Mac–CLI, iPhone–CLI, and Mac–iPhone comparisons all gave the listed pair of values. The 16-bit height differences are divided by 257 for this table.
+
+| Map | Cobblestone max / mean | Wood planks max / mean | Bare sheet metal max / mean |
+| --- | ---: | ---: | ---: |
+| Albedo | 0 / 0 | 0 / 0 | 0 / 0 |
+| Height | 0 / 0 | 0 / 0 | 0 / 0 |
+| Normal | 0 / 0 | 0 / 0 | 0 / 0 |
+| Roughness | 0 / 0 | 0 / 0 | 0 / 0 |
+| AO | 0 / 0 | 0 / 0 | 0 / 0 |
+| Cavity | 0 / 0 | 0 / 0 | 0 / 0 |
+| Convexity | 0 / 0 | 0 / 0 | 0 / 0 |
+| Slope | 0 / 0 | 0 / 0 | 0 / 0 |
+| Edge | 0 / 0 | 0 / 0 | 0 / 0 |
+| ORM | — | — | 0 / 0 |
+
+To repeat the comparison, run the iPhone `testSnapshotParityPresetExports` test and use the `source.png` and three bundles at the logged fixture path. Run the Mac snapshot harness with `MATERIAL_LAB_SNAPSHOT_PARITY=1`, `MATERIAL_LAB_SNAPSHOT_DIR`, `MATERIAL_LAB_SNAPSHOT_SOURCE`, and `MATERIAL_LAB_SNAPSHOT_LIBRARY_PRESET` for each preset. Run the CLI on the same PNG with the same `--preset` ID.
+
 ## MaterialLabKit, 4K memory and the apps' second pass (2026-12-01; unreleased)
 
 - **Memory, outputs bit-identical.** The core allocates each finished map only when it is written and releases

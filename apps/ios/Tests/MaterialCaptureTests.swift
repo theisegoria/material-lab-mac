@@ -49,6 +49,26 @@ final class MaterialCaptureTests: XCTestCase {
         ])
     }
 
+    func testSnapshotParityPresetExports() throws {
+        let size = 1024
+        let image = syntheticBricks(size: size)
+        let input = try XCTUnwrap(image.pngData())
+        let source = try SourceImage(origin: .files, data: input)
+        let quad = PerspectiveQuad.centeredSquare(for: source.size)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "parity-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try input.write(to: folder.appending(path: "source.png"), options: .atomic)
+        for id in ["cobblestone", "wood-planks", "bare-sheet-metal"] {
+            let preset = try XCTUnwrap(LibraryPreset.named(id))
+            let recipe = MaterialRecipe(preset: .flat).applyingLibraryPreset(preset)
+            let material = try MaterialProcessor.derive(image: source.image, quad: quad, resolution: size, recipe: recipe)
+            let identity = MaterialBundleWriter.Identity(label: id, category: preset.category,
+                                                         origin: .files, captureMode: "file")
+            _ = try MaterialBundleWriter.write(material, identity: identity, into: folder, name: id)
+        }
+        print("PARITY_FIXTURES=\(folder.path)")
+    }
+
     func testFlatPaintedPatternDoesNotInventGeometry() throws {
         let image = checkerboard(size: 256)
         let recipe = MaterialRecipe(preset: .flat)
