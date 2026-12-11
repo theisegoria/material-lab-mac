@@ -558,6 +558,9 @@ final class MaterialCaptureTests: XCTestCase {
             provider: try XCTUnwrap(CGDataProvider(data: Data(pixels) as CFData)),
             decode: nil, shouldInterpolate: false, intent: .defaultIntent
         ))
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
         for equalize: Float in [0, 0.5] {
             var recipe = MaterialRecipe(preset: .stone)
             recipe.albedoEqualize = equalize
@@ -569,6 +572,14 @@ final class MaterialCaptureTests: XCTestCase {
             XCTAssertGreaterThan(try XCTUnwrap(material.relief).bakedLightingRemoved, 0)
             XCTAssertEqual(material.sourcePNG, try MaterialProcessor.pngData(material.correctedSource))
             XCTAssertNotEqual(material.sourcePNG, material.maps[.albedo]?.png)
+            let identity = MaterialBundleWriter.Identity(label: "Lit sample", category: "Stone",
+                                                         origin: .camera, captureMode: "photo")
+            let exported = try MaterialBundleWriter.write(material, identity: identity, into: folder,
+                                                          name: "lit-\(equalize)")
+            let manifest = try XCTUnwrap(JSONSerialization.jsonObject(
+                with: Data(contentsOf: exported.appending(path: "manifest.json"))) as? [String: Any])
+            let maps = try XCTUnwrap(manifest["maps"] as? [String: [String: Any]])
+            XCTAssertEqual(maps["albedo"]?["provenance"] as? String, "delit_source_color_srgb")
         }
     }
 

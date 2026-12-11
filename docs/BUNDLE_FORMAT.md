@@ -65,6 +65,8 @@ Validators reject a repaired material without this object, with a mismatched mod
 
 Validators reject a 1.3.0 or later material without a valid `relief` and validate one on any version when present. `.pbrcapture` envelopes do not carry it.
 
+When `relief.baked_lighting_removed` is positive, `maps.albedo.provenance` is `delit_source_color_srgb` for a de-lit photograph. Repaired and authored albedo retain their own provenance.
+
 From 1.1.0 on, a material manifest also records `normal_convention` (`+Y` or `-Y`, matching `normal_y_down`). **Algorithm 1.0.0 normal and bent-normal maps are green-down even though they are labelled +Y.** Validators print a warning for these bundles; re-derive them or flip green. When `guide_normal_weight > 0`, the manifest has a top-level `guide_normals` provenance object ([learned normals](LEARNED_NORMALS.md)). Validators reject a guide weight without provenance, and provenance without a guide weight.
 
 ### Composed bundles (CLI 1.4.0)

@@ -155,10 +155,51 @@ def read_png(path: pathlib.Path):
     return width, height, bpp, rows
 
 
+def test_delit_albedo_provenance(cli: str, root: pathlib.Path) -> None:
+    size = 128
+    photo = root / "delit-photo.png"
+    guide = root / "delit-guide.png"
+
+    def normal(x, y):
+        u, v = math.tau * x / size, math.tau * y / size
+        dx = 0.6 * math.cos(3 * u) * math.cos(4 * v)
+        dy = 0.8 * math.sin(3 * u) * math.sin(4 * v)
+        length = math.sqrt(1 + dx * dx + dy * dy)
+        return tuple(round(127.5 * (1 + component / length)) for component in (-dx, -dy, 1))
+
+    def shaded(x, y):
+        nx, ny, nz = (channel / 127.5 - 1 for channel in normal(x, y))
+        linear = 0.4 * max(0.05, (-0.5 * nx + 0.5 * ny + 0.7 * nz) / math.sqrt(0.99))
+        value = round(255 * (1.055 * linear ** (1 / 2.4) - 0.055))
+        return (value,) * 3
+
+    for path, pixel, tag in [(photo, shaded, chunk(b"sRGB", b"\0")),
+                              (guide, normal, chunk(b"gAMA", struct.pack(">I", 100000)))]:
+        rows = bytearray()
+        for y in range(size):
+            rows.append(0)
+            for x in range(size):
+                rows.extend(pixel(x, y))
+        header = chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+        path.write_bytes(b"\x89PNG\r\n\x1a\n" + header + tag
+                         + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+    for with_guide in (False, True):
+        bundle = root / f"delit-{with_guide}.pbrmaterial"
+        guide_args = ["--guide-measured", str(guide)] if with_guide else []
+        run(cli, "--input", str(photo), "--preset", "stone", "--output", str(bundle), *guide_args)
+        manifest = json.loads((bundle / "manifest.json").read_text())
+        assert (manifest["relief"]["baked_lighting_removed"] > 0) == with_guide
+        expected = "delit_source_color_srgb" if with_guide else "source_color_converted_to_srgb"
+        assert manifest["maps"]["albedo"]["provenance"] == expected
+        run(cli, "--validate", str(bundle))
+
+
 def main() -> None:
     cli = os.path.abspath(sys.argv[1])
     with tempfile.TemporaryDirectory(prefix="material-lab-cli-") as name:
         root = pathlib.Path(name)
+        test_delit_albedo_provenance(cli, root)
         image = root / "source.png"
         sample_png(image)
         out = root / "single"

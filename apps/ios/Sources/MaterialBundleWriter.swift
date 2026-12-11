@@ -54,7 +54,7 @@ enum MaterialBundleWriter {
                 "file": file, "sha256": sha256(png), "width": map.width, "height": map.height,
                 "pixel_format": map.pixelFormat,
                 "provenance": provenance(kind, recipe: recipe, learned: learned, repaired: repaired,
-                                         authored: material.authored)
+                                         delit: relief.bakedLightingRemoved > 0, authored: material.authored)
             ] as [String: Any]
         }
 
@@ -206,7 +206,7 @@ enum MaterialBundleWriter {
     }
 
     private static func provenance(_ kind: MaterialMapKind, recipe: MaterialRecipe, learned: Bool, repaired: Bool,
-                                   authored: AuthoredMaps) -> String {
+                                   delit: Bool, authored: AuthoredMaps) -> String {
         let maps = authored.maps
         switch kind {
         case .albedo where !repaired && authored.handMadeAlbedo: return "authored_albedo"
@@ -220,7 +220,9 @@ enum MaterialBundleWriter {
         default: break
         }
         return switch kind {
-        case .albedo: repaired ? "repaired_tileable_albedo_derived_from_source" : "source_color_resampled_srgb"
+        case .albedo where repaired: "repaired_tileable_albedo_derived_from_source"
+        case .albedo where delit: "delit_source_color_srgb"
+        case .albedo: "source_color_resampled_srgb"
         case .roughness: "artist_prior_with_estimated_variation"
         case .orm: "estimated_ao_roughness_plus_artist_assigned_metalness"
         case .height: learned ? (recipe.preset == .flat ? "learned_normals" : "estimated_from_albedo_and_learned_normals")

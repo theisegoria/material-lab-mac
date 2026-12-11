@@ -1413,6 +1413,7 @@ void deriveOne(const fs::path& inputPath, const fs::path& outputPath, const std:
     temp += ".tmp-" + str([[NSUUID UUID] UUIDString]);
     fs::create_directory(temp);
     try {
+        const PBRLabDerivationInfo info = PBRLabGetDerivationInfo(result.get());
         NSMutableDictionary* maps = [NSMutableDictionary dictionary];
         // PNG compression dominates export time; encode every map concurrently, then write in order.
         constexpr size_t roleCount = std::size(kMapRoles);
@@ -1442,6 +1443,8 @@ void deriveOne(const fs::path& inputPath, const fs::path& outputPath, const std:
             NSString* provenance = @(role.provenance);
             if (role.kind == PBRLabMapAlbedo && repairAlbedo) provenance = @"repaired_tileable_albedo_derived_from_source";
             else if (role.kind == PBRLabMapAlbedo && options.authoredAlbedo) provenance = @"authored_albedo";
+            else if (role.kind == PBRLabMapAlbedo && info.baked_lighting_removed > 0)
+                provenance = @"delit_source_color_srgb";
             if (role.kind == PBRLabMapNormal && !authoredNormal.empty()) provenance = @"authored_normal_map";
             if (role.kind == PBRLabMapRoughness && !authoredRoughness.empty()) provenance = @"authored_roughness_map";
             if (role.kind == PBRLabMapAO && !authoredAO.empty()) provenance = @"authored_ao_map";
@@ -1517,7 +1520,6 @@ void deriveOne(const fs::path& inputPath, const fs::path& outputPath, const std:
                 @"seam_measure": @"linear_light_luminance_v1"
             };
         }
-        const PBRLabDerivationInfo info = PBRLabGetDerivationInfo(result.get());
         manifest[@"relief"] = @{@"height_span_tile_widths": @(info.height_span_tile_widths),
                                 @"rms_slope": @(info.rms_slope),
                                 @"learned_form_share": @(info.learned_form_share),

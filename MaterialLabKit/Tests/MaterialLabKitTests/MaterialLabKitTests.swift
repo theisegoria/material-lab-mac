@@ -172,6 +172,27 @@ struct DerivationTests {
         #expect(session.albedo != nil)
     }
 
+    @Test func manifestRecordsDelitAlbedoProvenance() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (source, guide) = try makeLitGuideFixture(in: folder)
+        var recipe = MaterialEngine.defaultRecipe(for: .stone)
+        func provenance(_ material: DerivedMaterial) throws -> String {
+            let bundle = try MaterialBundle.export(material, into: folder)
+            let data = try Data(contentsOf: bundle.appending(path: "manifest.json"))
+            let document = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let maps = try #require(document["maps"] as? [String: [String: Any]])
+            return try #require(maps["albedo"]?["provenance"] as? String)
+        }
+        let material = try await MaterialEngine.derive(source: source, recipe: recipe, size: guide.size)
+        #expect(try provenance(material) == "source_color_resampled_srgb")
+
+        recipe.guideNormalWeight = 1
+        let delit = try MaterialEngine.derive(source: source, recipe: recipe, preparedGuide: guide)
+        #expect(delit.relief.bakedLightingRemoved > 0)
+        #expect(try provenance(delit) == "delit_source_color_srgb")
+    }
+
     @Test func exportedMapsMatchCoreEncoderBytes() async throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

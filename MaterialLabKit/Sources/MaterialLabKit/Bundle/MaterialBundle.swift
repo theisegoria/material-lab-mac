@@ -401,7 +401,8 @@ public enum MaterialBundle {
                 "height": map.height,
                 "pixel_format": map.format == .rgba8SRGB ? "rgba8_srgb_png" : (map.format == .r16Linear ? "r16_unorm_png" : "rgba8_linear_png"),
                 "provenance": provenance(for: kind, recipe: material.recipe, learned: material.guide != nil,
-                                         repaired: material.repair != nil, authored: material.authoredInputs)
+                                         repaired: material.repair != nil, delit: material.relief.bakedLightingRemoved > 0,
+                                         authored: material.authoredInputs)
             ]
         }
         let recipe = material.recipe
@@ -572,7 +573,7 @@ public enum MaterialBundle {
     }
 
     private static func provenance(for kind: MaterialMapKind, recipe: MaterialRecipe, learned: Bool,
-                                   repaired: Bool, authored: [String: AuthoredInput] = [:]) -> String {
+                                   repaired: Bool, delit: Bool, authored: [String: AuthoredInput] = [:]) -> String {
         switch kind {
         case .albedo where !repaired && recipe.authoredAlbedo: return "authored_albedo"
         case .normal where authored["normal"] != nil: return "authored_normal_map"
@@ -585,7 +586,9 @@ public enum MaterialBundle {
         default: break
         }
         return switch kind {
-        case .albedo: repaired ? "repaired_tileable_albedo_derived_from_source" : "source_color_resampled_srgb"
+        case .albedo where repaired: "repaired_tileable_albedo_derived_from_source"
+        case .albedo where delit: "delit_source_color_srgb"
+        case .albedo: "source_color_resampled_srgb"
         case .roughness: "artist_prior_with_estimated_variation"
         case .orm: recipe.assignedMetalnessEnabled
             ? "estimated_ao_roughness_plus_artist_assigned_metalness"
