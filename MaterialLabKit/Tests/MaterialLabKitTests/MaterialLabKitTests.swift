@@ -239,6 +239,34 @@ struct DerivationTests {
         }
     }
 
+    @Test func manifestKeepsTheNeuralTextureStudioContract() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let image = try makeTestImage(size: 128, in: folder)
+        var recipe = MaterialEngine.defaultRecipe(for: .stone)
+        recipe.bentNormalEnabled = true
+        recipe.assignedMetalnessEnabled = true
+        recipe.normalYDown = true
+        let material = try await MaterialEngine.derive(source: MaterialSource(imageURL: image), recipe: recipe, size: 128)
+        let bundle = try MaterialBundle.export(material, into: folder)
+        let bytes = try Data(contentsOf: bundle.appending(path: "manifest.json"))
+        let manifest = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        #expect(manifest["bundle_kind"] as? String == "pbr-material-bundle")
+        let recordedRecipe = try #require(manifest["recipe"] as? [String: Any])
+        #expect(recordedRecipe["normal_y_down"] as? Bool == true)
+        let relief = try #require(manifest["relief"] as? [String: Any])
+        #expect((relief["height_span_tile_widths"] as? Double)?.isFinite == true)
+        let maps = try #require(manifest["maps"] as? [String: [String: Any]])
+        let roles: Set<String> = ["albedo", "height", "normal", "roughness", "ao", "cavity",
+                                  "convexity", "slope", "edge", "bent_normal", "orm"]
+        #expect(Set(maps.keys) == roles)
+        for role in roles {
+            let file = try #require(maps[role]?["file"] as? String)
+            #expect(file == "\(role).png")
+            #expect(FileManager.default.fileExists(atPath: bundle.appending(path: file).path))
+        }
+    }
+
     @Test func cancellationStopsTheCoreAndThrows() async throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
