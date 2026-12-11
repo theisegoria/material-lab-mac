@@ -10,6 +10,9 @@ struct SourceRecipeInspector: View {
     @AppStorage("materialLab.inspectorExpanded") private var expandedGroups = ""
 
     private var base: MaterialRecipe { store.baselineRecipe }
+    private var hasGuide: Bool {
+        store.learned.isInstalled && store.recipe.guideNormalWeight > 0 && !store.recipe.hasAuthoredGeometry
+    }
 
     var body: some View {
         Form {
@@ -78,7 +81,7 @@ struct SourceRecipeInspector: View {
 
             Section {
                 Toggle("Hand-made albedo", isOn: $store.recipe.authoredAlbedo)
-                    .help("The source is painted or drawn, not photographed. It is recorded as authored; leave Remove baked lighting and Repair albedo off to keep it untouched.")
+                    .help("The source is painted or drawn, not photographed. It is recorded as authored; leave Even Out Lighting and Repair albedo off to keep it untouched.")
                 AttachmentRow(
                     title: String(localized: "Height map"),
                     systemImage: "mountain.2",
@@ -109,7 +112,7 @@ struct SourceRecipeInspector: View {
                     .foregroundStyle(.secondary)
             }
 
-            SurfaceSection(recipe: $store.recipe, baseline: base, isExpanded: expanded("surface"))
+            SurfaceSection(recipe: $store.recipe, baseline: base, isExpanded: expanded("surface"), hasGuide: hasGuide)
 
             LightingTilingSection(recipe: $store.recipe, baseline: base, isExpanded: expanded("lighting"),
                                   showingTiles: Binding(get: { store.canvasMode == .tile },

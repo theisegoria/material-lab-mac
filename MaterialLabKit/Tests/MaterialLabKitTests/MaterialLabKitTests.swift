@@ -336,7 +336,7 @@ struct RecipeTests {
         #expect(decoded.midReliefShare == 0)
     }
 
-    @Test func sectionResetRestoresOnlyItsValues() {
+    @Test @MainActor func sectionResetRestoresOnlyItsValues() {
         let baseline = MaterialEngine.defaultRecipe(for: .stone)
         var recipe = baseline
         recipe.heightStrength = 0.45
@@ -345,6 +345,18 @@ struct RecipeTests {
         recipe.reset([\.heightStrength], to: baseline)
         #expect(recipe.heightStrength == baseline.heightStrength)
         #expect(recipe.roughnessBase == 0.1)
+
+        recipe.heightStrength = 0.45
+        recipe.learnedFormAmplitude = 0.75
+        recipe.bakedLightRemoval = 0.5
+        recipe.detailEvenness = 0.25
+        #expect(recipe.differs(from: baseline, in: SurfaceSection.keys))
+        recipe.reset(SurfaceSection.keys, to: baseline)
+        #expect(!recipe.differs(from: baseline, in: SurfaceSection.keys))
+        #expect(recipe.learnedFormAmplitude == baseline.learnedFormAmplitude)
+        #expect(recipe.bakedLightRemoval == baseline.bakedLightRemoval)
+        #expect(recipe.detailEvenness == baseline.detailEvenness)
+        #expect(recipe.heightStrength == 0.45)
     }
 }
 

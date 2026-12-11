@@ -1920,6 +1920,22 @@
         }
       }
     },
+    "Detail Evenness": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detail Evenness"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ディテールの均一性"
+          }
+        }
+      }
+    },
     "Device Link": {
       "localizations": {
         "ja": {
@@ -2164,6 +2180,22 @@
         }
       }
     },
+    "Enable a geometry guide to adjust learned form and baked lighting.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable a geometry guide to adjust learned form and baked lighting."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習形状と焼き込み照明を調整するには、形状ガイドを有効にしてください。"
+          }
+        }
+      }
+    },
     "Estimated relief, 16-bit.": {
       "extractionState": "manual",
       "localizations": {
@@ -2171,6 +2203,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "推定したレリーフ（16ビット）。"
+          }
+        }
+      }
+    },
+    "Even Out Lighting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Even Out Lighting"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照明のむらを補正"
           }
         }
       }
@@ -3044,6 +3092,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "学習"
+          }
+        }
+      }
+    },
+    "Learned Form": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learned Form"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習形状"
           }
         }
       }
@@ -4840,6 +4904,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld件のマテリアルをライブラリから削除しますか？"
+          }
+        }
+      }
+    },
+    "Remove Baked Lighting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Baked Lighting"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "焼き込み照明を除去"
           }
         }
       }

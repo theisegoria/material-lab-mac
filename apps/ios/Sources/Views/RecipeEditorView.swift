@@ -10,6 +10,11 @@ struct RecipeEditorView: View {
     @State private var namingRecipe = false
     @State private var recipeName = ""
 
+    private var hasGuide: Bool {
+        store.recipe.guideNormalWeight > 0 && !store.authored.hasGeometry
+            && (store.learnedModel != nil || (store.recipe.depthGeometry && store.sourceHasDepth))
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -160,6 +165,28 @@ struct RecipeEditorView: View {
                     Text("Fine tuning")
                 } footer: {
                     Text("Tile size is the real width of the surface in the photo (0 = unknown, treated as 1 m), so relief is sized physically. Mid-scale relief keeps seams, chips and fasteners readable from a few metres away. Follow colour limits how far roughness tracks brightness, so dark paint does not read as rough.")
+                }
+
+                Section {
+                    DisclosureGroup(String(localized: "Advanced")) {
+                        Group {
+                            RecipeSlider(title: String(localized: "Learned Form"), symbol: "mountain.2",
+                                         value: $store.recipe.learnedFormAmplitude, range: MaterialRecipe.learnedFormAmplitudeRange,
+                                         step: 0.01, baseline: store.baselineRecipe.learnedFormAmplitude)
+                            RecipeSlider(title: String(localized: "Remove Baked Lighting"), symbol: "sun.max",
+                                         value: $store.recipe.bakedLightRemoval, range: MaterialRecipe.bakedLightRemovalRange,
+                                         step: 0.01, baseline: store.baselineRecipe.bakedLightRemoval)
+                        }
+                        .disabled(!hasGuide)
+                        if !hasGuide {
+                            Text(String(localized: "Enable a geometry guide to adjust learned form and baked lighting."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        RecipeSlider(title: String(localized: "Detail Evenness"), symbol: "circle.lefthalf.filled",
+                                     value: $store.recipe.detailEvenness, range: MaterialRecipe.detailEvennessRange,
+                                     step: 0.01, baseline: store.baselineRecipe.detailEvenness)
+                    }
                 }
 
                 Section {

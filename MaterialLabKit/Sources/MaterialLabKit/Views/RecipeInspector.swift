@@ -116,11 +116,14 @@ public struct SurfaceSection: View {
     @Binding var recipe: MaterialRecipe
     let baseline: MaterialRecipe
     @Binding var isExpanded: Bool
+    let hasGuide: Bool
 
-    public init(recipe: Binding<MaterialRecipe>, baseline: MaterialRecipe, isExpanded: Binding<Bool>) {
+    public init(recipe: Binding<MaterialRecipe>, baseline: MaterialRecipe, isExpanded: Binding<Bool>,
+                hasGuide: Bool = false) {
         _recipe = recipe
         self.baseline = baseline
         _isExpanded = isExpanded
+        self.hasGuide = hasGuide
     }
 
     public var body: some View {
@@ -136,8 +139,24 @@ public struct SurfaceSection: View {
                              range: MaterialRecipe.Range.unit, digits: 2, baseline: baseline.roughnessAlbedoLimit,
                              help: String(localized: "How far roughness may follow the albedo's brightness. Lower values stop dark paint reading as rough; 1 removes the limit."))
                 NativeDetailRow(recipe: $recipe, baseline: baseline)
+                Group {
+                    ParameterRow(title: String(localized: "Learned Form"), value: $recipe.learnedFormAmplitude,
+                                 range: MaterialRecipe.Range.learnedFormAmplitude, digits: 2,
+                                 baseline: baseline.learnedFormAmplitude)
+                    ParameterRow(title: String(localized: "Remove Baked Lighting"), value: $recipe.bakedLightRemoval,
+                                 range: MaterialRecipe.Range.bakedLightRemoval, digits: 2,
+                                 baseline: baseline.bakedLightRemoval)
+                }
+                .disabled(!hasGuide)
+                if !hasGuide {
+                    Text(String(localized: "Enable a geometry guide to adjust learned form and baked lighting."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                ParameterRow(title: String(localized: "Detail Evenness"), value: $recipe.detailEvenness,
+                             range: MaterialRecipe.Range.detailEvenness, digits: 2, baseline: baseline.detailEvenness)
             }
-            ParameterRow(title: String(localized: "Remove baked lighting"), value: $recipe.albedoEqualize,
+            ParameterRow(title: String(localized: "Even Out Lighting"), value: $recipe.albedoEqualize,
                          range: MaterialRecipe.Range.albedoEqualize, digits: 2, baseline: baseline.albedoEqualize,
                          help: String(localized: "Flattens low-frequency shading in the albedo (delighting)."))
             Toggle("Assign metalness", isOn: $recipe.assignedMetalnessEnabled.animation(MLTheme.Motion.quick))
@@ -160,7 +179,8 @@ public struct SurfaceSection: View {
     }
 
     static var keys: [WritableKeyPath<MaterialRecipe, Float>] {
-        [\.roughnessBase, \.roughnessVariation, \.roughnessAlbedoLimit, \.albedoEqualize, \.assignedMetalness]
+        [\.roughnessBase, \.roughnessVariation, \.roughnessAlbedoLimit, \.albedoEqualize, \.assignedMetalness,
+         \.learnedFormAmplitude, \.bakedLightRemoval, \.detailEvenness]
     }
 }
 
