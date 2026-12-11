@@ -1567,7 +1567,8 @@ int algorithmLevel(NSString* algorithm) {
 bool validateRecipe(NSDictionary* recipe, bool snakeCase, int level, std::string& why) {
     const bool requireV11 = level >= 1;
     auto key = [&](const char* snake, const char* camel) { return snakeCase ? @(snake) : @(camel); };
-    NSSet* presets = snakeCase ? [NSSet setWithArray:@[@"flat", @"stone", @"fabric", @"organic", @"coated-metal", @"bare-metal"]]
+    // Older Mac manifests wrote the two metal priors in camel case.
+    NSSet* presets = snakeCase ? [NSSet setWithArray:@[@"flat", @"stone", @"fabric", @"organic", @"coated-metal", @"bare-metal", @"coatedMetal", @"bareMetal"]]
                                : [NSSet setWithArray:@[@"flat", @"stone", @"fabric", @"organic", @"coatedMetal", @"bareMetal"]];
     NSString* preset = asString(recipe[@"preset"]);
     if (!preset || ![presets containsObject:preset]) { why = "preset"; return false; }

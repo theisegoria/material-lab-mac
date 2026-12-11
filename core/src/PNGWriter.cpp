@@ -1,13 +1,16 @@
 #include "PNGWriter.hpp"
+#include "PBRLabExport.h"
 #include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstdint>
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <limits>
+#include <memory>
 #include <unistd.h>
 #include <vector>
 #include <zlib.h>
@@ -257,3 +260,40 @@ bool inspectPNG(const uint8_t* p, size_t size, PNGInfo& info, std::string& error
     return true;
 }
 } // namespace pbrlab
+
+struct PBRLabPNG {
+    std::vector<uint8_t> bytes;
+};
+
+PBRLabPNG *PBRLabEncodeMapPNG(const PBRLabMap *map, const uint8_t **out_bytes, size_t *out_length,
+                             char *error, size_t error_capacity) {
+    if (out_bytes) *out_bytes = nullptr;
+    if (out_length) *out_length = 0;
+    auto fail = [=](const char *message) -> PBRLabPNG* {
+        if (error && error_capacity) std::snprintf(error, error_capacity, "%s", message);
+        return nullptr;
+    };
+    if (!map || !out_bytes || !out_length || !map->height || map->row_bytes > map->byte_count / map->height) {
+        return fail("invalid map layout");
+    }
+    switch (map->format) {
+        case PBRLabPixelFormatRGBA8SRGB:
+        case PBRLabPixelFormatRGBA8Linear:
+        case PBRLabPixelFormatR16UNormLE: break;
+        default: return fail("unsupported map pixel format");
+    }
+    try {
+        auto png = std::make_unique<PBRLabPNG>();
+        std::string message;
+        if (!pbrlab::encodePNG(*map, png->bytes, message)) return fail(message.c_str());
+        *out_bytes = png->bytes.data();
+        *out_length = png->bytes.size();
+        return png.release();
+    } catch (...) {
+        return fail("PNG encoding failed");
+    }
+}
+
+void PBRLabFreePNG(PBRLabPNG *png) {
+    delete png;
+}

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import MaterialLabKit
 
 /// Writes a full-resolution derivation as a .pbrmaterial bundle (every map as PNG plus manifest.json), the same
 /// format as the Mac app and the CLI, so `material-lab --validate` accepts it and the shared exporter can turn it into
@@ -40,11 +41,17 @@ enum MaterialBundleWriter {
         for kind in MaterialMapKind.allCases {
             let wanted = kind == .orm ? recipe.assignedMetalness != nil : kind == .bentNormal ? recipe.bentNormal : true
             guard wanted else { continue }
-            guard let map = material.maps[kind], !map.png.isEmpty else { throw WriterError.missingMap(kind.exportedName) }
+            guard let map = material.maps[kind], let pixels = map.previewImage.dataProvider?.data else {
+                throw WriterError.missingMap(kind.exportedName)
+            }
+            let format: MaterialPixelFormat = kind == .height ? .r16Linear : kind == .albedo ? .rgba8SRGB : .rgba8Linear
+            let raw = MaterialMapData(width: map.width, height: map.height, rowBytes: map.previewImage.bytesPerRow,
+                                      format: format, bytes: pixels as Data)
+            let png = try MaterialLabKit.MaterialBundle.pngData(for: raw)
             let file = "\(kind.exportedName).png"
-            try map.png.write(to: temp.appending(path: file), options: .atomic)
+            try png.write(to: temp.appending(path: file), options: .atomic)
             maps[kind.exportedName] = [
-                "file": file, "sha256": sha256(map.png), "width": map.width, "height": map.height,
+                "file": file, "sha256": sha256(png), "width": map.width, "height": map.height,
                 "pixel_format": map.pixelFormat,
                 "provenance": provenance(kind, recipe: recipe, learned: learned, repaired: repaired,
                                          authored: material.authored)

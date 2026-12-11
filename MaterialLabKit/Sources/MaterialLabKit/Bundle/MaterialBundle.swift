@@ -2,6 +2,7 @@ import CoreGraphics
 import CryptoKit
 import Foundation
 import ImageIO
+import MaterialLabCore
 import UniformTypeIdentifiers
 
 public enum MaterialBundleError: LocalizedError {
@@ -391,8 +392,8 @@ public enum MaterialBundle {
             guard let map = material.maps[kind] else { continue }
             let filename = "\(kind.exportedName).png"
             let url = temp.appendingPathComponent(filename)
-            try writePNG(map, to: url)
-            let saved = try Data(contentsOf: url)
+            let saved = try pngData(for: map)
+            try saved.write(to: url, options: .atomic)
             mapManifest[kind.exportedName] = [
                 "file": filename,
                 "sha256": sha256(saved),
@@ -428,7 +429,7 @@ public enum MaterialBundle {
                 ]
             ],
             "recipe": [
-                "preset": recipe.preset.rawValue,
+                "preset": recipe.preset.manifestName,
                 "height_strength": tidy(recipe.heightStrength),
                 "height_polarity": recipe.heightPolarity,
                 "roughness_base": tidy(recipe.roughnessBase),
@@ -542,40 +543,31 @@ public enum MaterialBundle {
     }
 
     public static func writePNG(_ map: MaterialMapData, to url: URL) throws {
-        let provider = CGDataProvider(data: map.bytes as CFData)
-        let colorSpace: CGColorSpace?
-        let bitmap: CGBitmapInfo
-        let depth: Int
-        let pixelDepth: Int
-        if map.format == .r16Linear {
-            colorSpace = CGColorSpaceCreateDeviceGray()
-            bitmap = .byteOrder16Little
-            depth = 16
-            pixelDepth = 16
-        } else {
-            colorSpace = CGColorSpace(name: map.format == .rgba8SRGB
-                                     ? CGColorSpace.sRGB : CGColorSpace.linearSRGB)
-            bitmap = CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue)
-                .union(.byteOrder32Big)
-            depth = 8
-            pixelDepth = 32
+        try pngData(for: map).write(to: url, options: .atomic)
+    }
+
+    /// Encodes raw samples with the same PNG writer as the CLI.
+    public static func pngData(for map: MaterialMapData) throws -> Data {
+        guard let width = UInt32(exactly: map.width), let height = UInt32(exactly: map.height),
+              map.rowBytes > 0 else { throw MaterialBundleError.exportFailed("Invalid map dimensions") }
+        let format: PBRLabPixelFormat = switch map.format {
+        case .rgba8SRGB: PBRLabPixelFormatRGBA8SRGB
+        case .rgba8Linear: PBRLabPixelFormatRGBA8Linear
+        case .r16Linear: PBRLabPixelFormatR16UNormLE
         }
-        guard let provider, let colorSpace,
-              let image = CGImage(
-                width: map.width, height: map.height,
-                bitsPerComponent: depth, bitsPerPixel: pixelDepth,
-                bytesPerRow: map.rowBytes, space: colorSpace,
-                bitmapInfo: bitmap, provider: provider,
-                decode: nil, shouldInterpolate: false,
-                intent: .defaultIntent
-              ),
-              let destination = CGImageDestinationCreateWithURL(
-                url as CFURL, UTType.png.identifier as CFString, 1, nil
-              )
-        else { throw MaterialBundleError.exportFailed("PNG encoder rejected a map") }
-        CGImageDestinationAddImage(destination, image, nil)
-        guard CGImageDestinationFinalize(destination) else {
-            throw MaterialBundleError.exportFailed("PNG encoder failed")
+        return try map.bytes.withUnsafeBytes { raw in
+            var native = PBRLabMap(pixels: raw.bindMemory(to: UInt8.self).baseAddress,
+                                   width: width, height: height, row_bytes: map.rowBytes,
+                                   byte_count: raw.count, format: format)
+            var bytes: UnsafePointer<UInt8>?
+            var count = 0
+            var error = [CChar](repeating: 0, count: 256)
+            let handle = PBRLabEncodeMapPNG(&native, &bytes, &count, &error, error.count)
+            guard let handle, let bytes else {
+                throw MaterialBundleError.exportFailed(String(decoding: error.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self))
+            }
+            return Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: bytes), count: count,
+                        deallocator: .custom { _, _ in PBRLabFreePNG(handle) })
         }
     }
 

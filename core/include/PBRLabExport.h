@@ -57,6 +57,14 @@ int PBRLabLayerBundleWeights(const PBRLabBundleMaps *base, const PBRLabBundleMap
                              const char *mask_image_path, uint8_t *out_r8, size_t out_row_bytes,
                              char *error, size_t error_capacity);
 
+// Encodes a borrowed map with the CLI's PNG encoder (sRGB albedo, gAMA 1.0 data, 16-bit grayscale height).
+// The returned handle owns *out_bytes until PBRLabFreePNG is called. On failure returns NULL with a message
+// in error and clears the output pointer and length. The map's pixels need only live through this call.
+typedef struct PBRLabPNG PBRLabPNG;
+PBRLabPNG *PBRLabEncodeMapPNG(const PBRLabMap *map, const uint8_t **out_bytes, size_t *out_length,
+                             char *error, size_t error_capacity);
+void PBRLabFreePNG(PBRLabPNG *png);
+
 #ifdef __cplusplus
 }
 #endif

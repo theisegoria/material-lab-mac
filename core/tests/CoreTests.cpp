@@ -1,4 +1,6 @@
 #include "PBRMaterialLab.h"
+#include "PBRLabExport.h"
+#include "../src/PNGWriter.hpp"
 #undef NDEBUG
 #include <algorithm>
 #include <cassert>
@@ -40,7 +42,39 @@ static PBRLabResult* derive(const std::vector<uint8_t>& source, unsigned n, PBRL
     return result;
 }
 static int stop(float, void*) { return 0; }
+static void encodeMapPNGMatchesCLIWriter() {
+    auto recipe = PBRLabDefaultRecipe(PBRLabPresetStone);
+    recipe.bent_normal_enabled = 1;
+    recipe.assigned_metalness_enabled = 1;
+    auto* result = derive(solid(64, 128), 64, recipe);
+    for (int role = PBRLabMapAlbedo; role <= PBRLabMapORM; ++role) {
+        const auto pixels = map(result, static_cast<PBRLabMapKind>(role));
+        std::vector<uint8_t> reference;
+        std::string error;
+        assert(pbrlab::encodePNG(pixels, reference, error));
+        const uint8_t* bytes = nullptr;
+        size_t length = 0;
+        auto* encoded = PBRLabEncodeMapPNG(&pixels, &bytes, &length, nullptr, 0);
+        assert(encoded && reference.size() == length && std::equal(reference.begin(), reference.end(), bytes));
+        pbrlab::PNGInfo info;
+        assert(pbrlab::inspectPNG(bytes, length, info, error));
+        assert(info.bitDepth == (role == PBRLabMapHeight ? 16 : 8));
+        assert(info.colorType == (role == PBRLabMapHeight ? 0 : 6));
+        assert(info.hasSRGB == (role == PBRLabMapAlbedo));
+        assert(info.hasGAMA == (role != PBRLabMapAlbedo));
+        if (info.hasGAMA) {
+            // The gamma chunk follows IHDR and stores 1.0 as the unsigned integer 100000.
+            const uint8_t gammaChunk[] = {0, 0, 0, 4, 'g', 'A', 'M', 'A', 0, 1, 0x86, 0xa0};
+            assert(length > 33 + sizeof(gammaChunk));
+            assert(std::equal(std::begin(gammaChunk), std::end(gammaChunk), bytes + 33));
+        }
+        PBRLabFreePNG(encoded);
+    }
+    PBRLabFreeResult(result);
+}
+
 int main() {
+    encodeMapPNGMatchesCLIWriter();
     constexpr unsigned n = 32;
     auto source = solid(n, 128);
     auto recipe = PBRLabDefaultRecipe(PBRLabPresetFlat);

@@ -66,6 +66,14 @@ public enum MaterialPreset: String, Codable, CaseIterable, Identifiable, Sendabl
         }
     }
 
+    var manifestName: String {
+        switch self {
+        case .coatedMetal: "coated-metal"
+        case .bareMetal: "bare-metal"
+        default: rawValue
+        }
+    }
+
     /// Accepts the manifest (snake/kebab) and capture (camelCase) spellings.
     public init?(externalName: String) {
         let key = externalName.lowercased()

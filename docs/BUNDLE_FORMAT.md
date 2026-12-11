@@ -105,3 +105,5 @@ The manifest holds a semantic label and stable material ID; source hash, color-s
 A game-specific cooker adapter is free to consume selected maps. Material Lab itself does not place them in a runtime catalog.
 
 Capture envelopes may carry `learnedFormAmplitude` (0–2), `bakedLightRemoval` (0–1), and `detailEvenness` (0–1). Missing values use the material prior. A reopened material bundle uses its conditioned albedo with baked-light removal disabled.
+
+Material bundle writers use `coated-metal` and `bare-metal` for the metal priors. Readers also accept the historical Mac spellings `coatedMetal` and `bareMetal`.

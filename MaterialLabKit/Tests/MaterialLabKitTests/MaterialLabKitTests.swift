@@ -1,5 +1,6 @@
 // Licensed under the Apache License 2.0 (LICENSE, NOTICE).
 import CoreGraphics
+import CryptoKit
 import Foundation
 import ImageIO
 import Testing
@@ -169,6 +170,52 @@ struct DerivationTests {
         let session = try ComposePreviewSession(bundle: bundle)
         #expect(session.size == 256)
         #expect(session.albedo != nil)
+    }
+
+    @Test func exportedMapsMatchCoreEncoderBytes() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let size = 256
+        let image = try makeTestImage(size: size, in: folder)
+        let preset = try #require(LibraryPreset.named("bare-sheet-metal"))
+        var recipe = MaterialRecipe.library(preset)
+        recipe.bentNormalEnabled = true
+        let material = try await MaterialEngine.derive(source: MaterialSource(imageURL: image), recipe: recipe, size: size)
+        let bundle = try MaterialBundle.export(material, into: folder)
+
+        var reference: URL?
+        if let path = ProcessInfo.processInfo.environment["MATERIALLAB_CLI"] {
+            func runCLI(_ arguments: [String]) throws {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: path)
+                process.arguments = arguments
+                try process.run()
+                process.waitUntilExit()
+                try #require(process.terminationStatus == 0)
+            }
+            let cliBundle = folder.appending(path: "cli.pbrmaterial")
+            try runCLI(["--input", image.path, "--output", cliBundle.path,
+                        "--preset", preset.id, "--bent-normal"])
+            try runCLI(["--validate", bundle.path])
+            reference = cliBundle
+        }
+
+        let manifestBytes = try Data(contentsOf: bundle.appending(path: "manifest.json"))
+        let manifest = try #require(JSONSerialization.jsonObject(with: manifestBytes) as? [String: Any])
+        let maps = try #require(manifest["maps"] as? [String: [String: Any]])
+        #expect(maps.count == 11)
+        for (kind, map) in material.maps where kind.isExported {
+            let name = kind.exportedName
+            let filename = try #require(maps[name]?["file"] as? String)
+            let bytes = try Data(contentsOf: bundle.appending(path: filename))
+            #expect(bytes == (try MaterialBundle.pngData(for: map)), "\(name)")
+            let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            #expect(maps[name]?["sha256"] as? String == digest)
+            if let reference {
+                let cliBytes = try Data(contentsOf: reference.appending(path: filename))
+                #expect(bytes == cliBytes, "\(name) differs from CLI")
+            }
+        }
     }
 
     @Test func cancellationStopsTheCoreAndThrows() async throws {
