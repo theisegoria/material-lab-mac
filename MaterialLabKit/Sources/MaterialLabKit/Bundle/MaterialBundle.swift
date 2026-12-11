@@ -24,6 +24,8 @@ public struct CaptureInspection: Sendable {
     public let captureID: UUID
     public let semanticLabel: String
     public let category: String
+    public let pixelWidth: Int
+    public let pixelHeight: Int
     public let sourcePNG: Data
     public let sanitizedEnvelope: Data
 }
@@ -112,7 +114,7 @@ public enum MaterialBundle {
         guard sanitized.count <= maximumCaptureBytes else { throw MaterialBundleError.tooLarge }
         return CaptureInspection(
             captureID: captureID, semanticLabel: label,
-            category: category,
+            category: category, pixelWidth: sourceSize.width, pixelHeight: sourceSize.height,
             sourcePNG: source, sanitizedEnvelope: sanitized
         )
     }

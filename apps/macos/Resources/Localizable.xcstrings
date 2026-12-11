@@ -1099,6 +1099,38 @@
         }
       }
     },
+    "Capture import canceled.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture import canceled."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャプチャの読み込みをキャンセルしました。"
+          }
+        }
+      }
+    },
+    "Capture transfer failed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture transfer failed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャプチャの転送に失敗しました。"
+          }
+        }
+      }
+    },
     "Captures are checksum-verified on arrival. Camera albedo and derived maps remain estimates until reviewed.": {
       "localizations": {
         "ja": {
@@ -2776,6 +2808,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "写真を読み込む"
+          }
+        }
+      }
+    },
+    "Import iPhone Capture?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import iPhone Capture?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhoneのキャプチャを読み込みますか？"
           }
         }
       }
@@ -4502,6 +4550,22 @@
         }
       }
     },
+    "Receiving capture…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receiving capture…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャプチャを受信中…"
+          }
+        }
+      }
+    },
     "Recently Edited": {
       "localizations": {
         "ja": {
@@ -5906,6 +5970,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "アルベドは撮影したままで、「タイル化」の端処理のみ適用されます。"
+          }
+        }
+      }
+    },
+    "The capture is empty or exceeds 64 MiB.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The capture is empty or exceeds 64 MiB."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャプチャが空か、64 MiBを超えています。"
+          }
+        }
+      }
+    },
+    "The capture stream could not be read.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The capture stream could not be read."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャプチャのストリームを読み込めませんでした。"
+          }
+        }
+      }
+    },
+    "The capture transfer ended early.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The capture transfer ended early."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャプチャの転送が途中で終了しました。"
+          }
+        }
+      }
+    },
+    "The capture transfer header is invalid.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The capture transfer header is invalid."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャプチャの転送ヘッダーが無効です。"
+          }
+        }
+      }
+    },
+    "The capture transfer timed out.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The capture transfer timed out."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャプチャの転送がタイムアウトしました。"
           }
         }
       }

@@ -25,6 +25,7 @@ struct ContentView: View {
             if dropTargeted { DropOverlay().transition(.opacity) }
         }
         .onOpenURL { url in store.handleDrop([url]) }
+        .onContinueUserActivity(ContinueOnMacReceiver.activityType) { store.receiveContinuedCapture($0) }
         .onAppear { store.undoManager = undoManager }
         .onChange(of: undoManager) { _, manager in store.undoManager = manager }
         .fileImporter(

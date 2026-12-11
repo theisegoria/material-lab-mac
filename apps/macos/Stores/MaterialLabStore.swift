@@ -999,6 +999,61 @@ final class MaterialLabStore {
         }
     }
 
+    func receiveContinuedCapture(_ activity: NSUserActivity) {
+        guard !isImporting else { return }
+        isImporting = true
+        status = String(localized: "Receiving capture…")
+        ContinueOnMacReceiver().receive(activity) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let inspection):
+                let confirmation = NSAlert()
+                confirmation.messageText = String(localized: "Import iPhone Capture?")
+                confirmation.informativeText = "\(inspection.semanticLabel) · \(inspection.category) · \(inspection.pixelWidth) × \(inspection.pixelHeight)"
+                confirmation.addButton(withTitle: String(localized: "Import"))
+                confirmation.addButton(withTitle: String(localized: "Cancel"))
+                if let window = NSApp.keyWindow {
+                    confirmation.beginSheetModal(for: window) { response in
+                        self.finishContinuedCapture(inspection, approved: response == .alertFirstButtonReturn)
+                    }
+                } else {
+                    self.finishContinuedCapture(inspection, approved: confirmation.runModal() == .alertFirstButtonReturn)
+                }
+            case .failure(let error):
+                self.isImporting = false
+                self.status = String(localized: "Capture transfer failed.")
+                let message: String
+                switch error {
+                case ContinueOnMacFrame.Failure.wrongMagic:
+                    message = String(localized: "The capture transfer header is invalid.")
+                case ContinueOnMacFrame.Failure.invalidLength:
+                    message = String(localized: "The capture is empty or exceeds 64 MiB.")
+                case ContinueOnMacFrame.Failure.truncated:
+                    message = String(localized: "The capture transfer ended early.")
+                case ContinueOnMacFrame.Failure.timedOut:
+                    message = String(localized: "The capture transfer timed out.")
+                case ContinueOnMacFrame.Failure.streamFailed:
+                    message = String(localized: "The capture stream could not be read.")
+                default:
+                    message = error.localizedDescription
+                }
+                self.alert = MaterialAlert(title: self.status, message: message)
+            }
+        }
+    }
+
+    private func finishContinuedCapture(_ inspection: CaptureInspection, approved: Bool) {
+        guard approved else {
+            isImporting = false
+            status = String(localized: "Capture import canceled.")
+            return
+        }
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let result = Result { try MaterialBundle.importInspected(inspection) }
+            await self?.finishCaptureImport(result)
+        }
+    }
+
     func importCapture(_ url: URL) {
         isImporting = true
         status = "Verifying capture…"

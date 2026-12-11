@@ -39,6 +39,7 @@
 		AED01BA2FFED40B4D4E376FD /* SnapshotHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F4A89CAB798A1A1EDBB6458 /* SnapshotHarness.swift */; };
 		C12228384A8E7F4E5F723864 /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1F73D3BDB4E4D8F486452DC /* PairingView.swift */; };
 		C3B0F2AA7B7A84062F8C05E9 /* CaptureInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD39F0B75946269D743DC1DB /* CaptureInbox.swift */; };
+		C8B79EF56969342748B00F5C /* ContinueOnMacReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25B2A92CF21565795C4C9749 /* ContinueOnMacReceiver.swift */; };
 		CA9D6616D33EAA2678DF79B5 /* LocalLinkService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8357FE5B9B0ED58DB471CA1D /* LocalLinkService.swift */; };
 		CD027A7FED0EB52BB14352C8 /* LibraryMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8914AED0E6392A1D904E7BC4 /* LibraryMetadata.swift */; };
 		CE10299CB6DBC377765A0549 /* SourceMetadataEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE05E65A28741A68B26C4BBC /* SourceMetadataEditor.swift */; };
@@ -90,6 +91,7 @@
 		1A271E5FC88FE7679F2223DA /* MapPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapPreview.swift; sourceTree = "<group>"; };
 		1A8D7AC9BA83701C9C9D4042 /* LearnedGeometrySettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearnedGeometrySettings.swift; sourceTree = "<group>"; };
 		1ECA09FDF7A177A77FBB2D1E /* BatchQueueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatchQueueView.swift; sourceTree = "<group>"; };
+		25B2A92CF21565795C4C9749 /* ContinueOnMacReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueOnMacReceiver.swift; sourceTree = "<group>"; };
 		2BBCE5C1D67F7B4F62E43B34 /* MaterialLabApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialLabApp.swift; sourceTree = "<group>"; };
 		2DDE3F620C74E70B006A36EC /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
 		2F6DF441A2F0B33EF6FEDF7B /* LearnedModelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearnedModelStore.swift; sourceTree = "<group>"; };
@@ -122,8 +124,8 @@
 		EC4EF5D29ECD1219A7EC7515 /* IntentEntities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntentEntities.swift; sourceTree = "<group>"; };
 		F01BB7501BCB11B432D2D9E7 /* Sounds */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Sounds; path = Resources/Sounds; sourceTree = SOURCE_ROOT; };
 		F94A2E6E7BD1BBD977F5DF6C /* WatchFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchFolder.swift; sourceTree = "<group>"; };
-		0B864A9207137567694CB2F6 /* matlab */ = {isa = PBXFileReference; lastKnownFileType = folder; name = matlab; path = ../..; sourceTree = SOURCE_ROOT; };
 		FBC6F1BAB4C0A53D888005C8 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
+		FD0F2DCBDC96CD356516B18B /* Material Lab */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Material Lab"; path = ../..; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -143,6 +145,7 @@
 			isa = PBXGroup;
 			children = (
 				BD39F0B75946269D743DC1DB /* CaptureInbox.swift */,
+				25B2A92CF21565795C4C9749 /* ContinueOnMacReceiver.swift */,
 				8914AED0E6392A1D904E7BC4 /* LibraryMetadata.swift */,
 				19220A821856FD4AEB627121 /* LocalLinkIdentity.swift */,
 				8357FE5B9B0ED58DB471CA1D /* LocalLinkService.swift */,
@@ -272,7 +275,7 @@
 		FA432E3E417DE3360164CD64 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				0B864A9207137567694CB2F6 /* matlab */,
+				FD0F2DCBDC96CD356516B18B /* Material Lab */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -428,6 +431,7 @@
 				3909686981BF3FC49A29DA6C /* CameraInboxView.swift in Sources */,
 				C3B0F2AA7B7A84062F8C05E9 /* CaptureInbox.swift in Sources */,
 				1F2AA18C6653842BCE01AA55 /* ContentView.swift in Sources */,
+				C8B79EF56969342748B00F5C /* ContinueOnMacReceiver.swift in Sources */,
 				4C6CDF216D94FB277AD3F1AA /* DeriveFolderSheet.swift in Sources */,
 				E5DC10C183D97F8D368AC653 /* ExportSheet.swift in Sources */,
 				53231A0BDAB9AC7C75F9F659 /* IntentEntities.swift in Sources */,
