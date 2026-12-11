@@ -143,6 +143,9 @@ public enum MaterialEngine {
             heightOverrideURL: nil
         )
         recipe.tileMetres = native.tile_metres
+        recipe.learnedFormAmplitude = native.learned_form_amplitude
+        recipe.bakedLightRemoval = native.baked_light_removal
+        recipe.detailEvenness = native.detail_evenness
         recipe.midReliefShare = native.mid_relief_share
         recipe.roughnessAlbedoLimit = native.roughness_albedo_limit
         recipe.substrateRelief = native.substrate_relief
@@ -185,11 +188,25 @@ public enum MaterialEngine {
         }
     }
 
+    /// Derives with tangent-space normals already prepared at the working resolution.
+    static func derive(source: MaterialSource, recipe: MaterialRecipe, preparedGuide: GuideNormals) throws -> DerivedMaterial {
+        let size = preparedGuide.size
+        guard (2...8192).contains(size), preparedGuide.rgba8.count == size * size * 4,
+              recipe.guideNormalWeight > 0, !recipe.hasAuthoredGeometry else {
+            throw MaterialEngineError.invalidBuffer
+        }
+        return try $targetSize.withValue(size) {
+            try deriveAtTargetSize(source: source, recipe: recipe, control: DerivationControl { _ in },
+                                   learnedCoarse: false, preparedGuide: preparedGuide)
+        }
+    }
+
     private static func deriveAtTargetSize(
         source: MaterialSource,
         recipe: MaterialRecipe,
         control: DerivationControl,
-        learnedCoarse: Bool
+        learnedCoarse: Bool,
+        preparedGuide: GuideNormals? = nil
     ) throws -> DerivedMaterial {
         let started = Date()
         // An authored metalness map fills the ORM blue channel, which exists only with assigned metalness.
@@ -249,8 +266,8 @@ public enum MaterialEngine {
         guard control.shouldContinue else { throw MaterialEngineError.cancelled }
 
         // Learned guide normals are cached per (pixels, model, compute units): recipe edits reuse them.
-        var guide: GuideNormals?
-        if recipe.guideNormalWeight > 0 && !recipe.hasAuthoredGeometry {
+        var guide = preparedGuide
+        if guide == nil, recipe.guideNormalWeight > 0, !recipe.hasAuthoredGeometry {
             do {
                 defer { control.reportLearned(nil) }
                 guide = try LearnedNormalEstimator.shared.guideNormals(
@@ -283,6 +300,9 @@ public enum MaterialEngine {
         nativeRecipe.seamless_mode = recipe.seamlessMode.cValue
         nativeRecipe.guide_normal_weight = guide == nil ? 0 : recipe.guideNormalWeight
         nativeRecipe.tile_metres = recipe.tileMetres
+        nativeRecipe.learned_form_amplitude = min(2, max(0, recipe.learnedFormAmplitude))
+        nativeRecipe.baked_light_removal = min(1, max(0, recipe.bakedLightRemoval))
+        nativeRecipe.detail_evenness = min(1, max(0, recipe.detailEvenness))
         nativeRecipe.mid_relief_share = recipe.midReliefShare
         nativeRecipe.roughness_albedo_limit = recipe.roughnessAlbedoLimit
         nativeRecipe.substrate_relief = recipe.substrateRelief
@@ -440,6 +460,9 @@ public enum MaterialEngine {
                 albedoValue: seams.albedo_value_delta
             ),
             relief: MaterialRelief(
+                learnedFormRmsSlope: geometryInfo.learned_form_rms_slope,
+                bakedLighting: geometryInfo.baked_lighting,
+                bakedLightingRemoved: geometryInfo.baked_lighting_removed,
                 heightSpanTileWidths: geometryInfo.height_span_tile_widths, rmsSlope: geometryInfo.rms_slope,
                 learnedFormShare: geometryInfo.learned_form_share, learnedDetailCorrelation: geometryInfo.learned_detail_correlation,
                 detailPolarity: Int(geometryInfo.detail_polarity), heightWrapSeamRatio: geometryInfo.height_wrap_seam_ratio,
@@ -956,6 +979,9 @@ extension MaterialRecipe {
         next.albedoEqualize = r.albedo_equalize
         next.assignedMetalnessEnabled = r.assigned_metalness_enabled != 0
         next.assignedMetalness = r.assigned_metalness
+        next.learnedFormAmplitude = r.learned_form_amplitude
+        next.bakedLightRemoval = r.baked_light_removal
+        next.detailEvenness = r.detail_evenness
         next.materialPreset = library.id
         return next
     }

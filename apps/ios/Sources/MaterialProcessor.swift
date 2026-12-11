@@ -90,6 +90,9 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
     /// Physical width of the tile in metres; 0 = unknown (treated as 1 m).
     var tileMetres: Float = 0
     /// Minimum share of the relief carried by 4–30 mm features (seams, chips, fasteners).
+    var learnedFormAmplitude: Float = 0
+    var bakedLightRemoval: Float = 0
+    var detailEvenness: Float = 0
     var midReliefShare: Float = 0
     /// How far roughness may follow the albedo's brightness; 1 = no limit.
     var roughnessAlbedoLimit: Float = 0.45
@@ -111,6 +114,9 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
     static let albedoEqualizeRange: ClosedRange<Float> = 0...1
     static let seamlessBlendRange: ClosedRange<Float> = 0...0.45
     static let tileMetresRange: ClosedRange<Float> = 0...64
+    static let learnedFormAmplitudeRange: ClosedRange<Float> = 0...2
+    static let bakedLightRemovalRange: ClosedRange<Float> = 0...1
+    static let detailEvennessRange: ClosedRange<Float> = 0...1
     static let midReliefShareRange: ClosedRange<Float> = 0...0.8
 
     init(preset: MaterialPreset) {
@@ -131,6 +137,9 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
         seamlessBlend = defaults.seamless_blend
         seamlessMode = defaults.seamless_mode == 1 ? .cut : .blend
         tileMetres = defaults.tile_metres
+        learnedFormAmplitude = defaults.learned_form_amplitude
+        bakedLightRemoval = defaults.baked_light_removal
+        detailEvenness = defaults.detail_evenness
         midReliefShare = defaults.mid_relief_share
         roughnessAlbedoLimit = defaults.roughness_albedo_limit
         substrateRelief = defaults.substrate_relief
@@ -150,6 +159,9 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
         next.normalStrength = r.normal_strength
         next.albedoEqualize = max(albedoEqualize, r.albedo_equalize)
         next.assignedMetalness = r.assigned_metalness_enabled != 0 ? r.assigned_metalness : nil
+        next.learnedFormAmplitude = r.learned_form_amplitude
+        next.bakedLightRemoval = r.baked_light_removal
+        next.detailEvenness = r.detail_evenness
         next.materialPreset = library.id
         return next
     }
@@ -172,6 +184,7 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
         case preset, heightStrength, heightPolarity, roughnessBase, roughnessVariation, aoRadiusPixels
         case tileWrap, assignedMetalness, bentNormal, normalStrength, normalYDown, aoStrength
         case albedoEqualize, seamlessBlend, guideNormalWeight, seamlessMode, albedoRepair, materialPreset
+        case learnedFormAmplitude, bakedLightRemoval, detailEvenness
         case depthGeometry, tileMetres, midReliefShare, roughnessAlbedoLimit, substrateRelief, nativeDetail
     }
 
@@ -204,6 +217,9 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
             return value.clamped(to: range)
         }
         tileMetres = try bounded(.tileMetres, tileMetres, Self.tileMetresRange)
+        learnedFormAmplitude = try bounded(.learnedFormAmplitude, learnedFormAmplitude, Self.learnedFormAmplitudeRange)
+        bakedLightRemoval = try bounded(.bakedLightRemoval, bakedLightRemoval, Self.bakedLightRemovalRange)
+        detailEvenness = try bounded(.detailEvenness, detailEvenness, Self.detailEvennessRange)
         midReliefShare = try bounded(.midReliefShare, midReliefShare, Self.midReliefShareRange)
         roughnessAlbedoLimit = try bounded(.roughnessAlbedoLimit, roughnessAlbedoLimit, 0...1)
         substrateRelief = try bounded(.substrateRelief, substrateRelief, 0...1)
@@ -232,6 +248,9 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
         try c.encodeIfPresent(materialPreset, forKey: .materialPreset)
         if depthGeometry { try c.encode(depthGeometry, forKey: .depthGeometry) }
         try c.encode(tileMetres, forKey: .tileMetres)
+        try c.encode(learnedFormAmplitude, forKey: .learnedFormAmplitude)
+        try c.encode(bakedLightRemoval, forKey: .bakedLightRemoval)
+        try c.encode(detailEvenness, forKey: .detailEvenness)
         try c.encode(midReliefShare, forKey: .midReliefShare)
         try c.encode(roughnessAlbedoLimit, forKey: .roughnessAlbedoLimit)
         try c.encode(substrateRelief, forKey: .substrateRelief)
@@ -257,6 +276,9 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
         value.seamless_mode = seamlessMode.cValue
         value.albedo_repair = albedoRepair.cValue
         value.tile_metres = tileMetres.clamped(to: Self.tileMetresRange)
+        value.learned_form_amplitude = learnedFormAmplitude.clamped(to: Self.learnedFormAmplitudeRange)
+        value.baked_light_removal = bakedLightRemoval.clamped(to: Self.bakedLightRemovalRange)
+        value.detail_evenness = detailEvenness.clamped(to: Self.detailEvennessRange)
         value.mid_relief_share = midReliefShare.clamped(to: Self.midReliefShareRange)
         value.roughness_albedo_limit = roughnessAlbedoLimit.clamped(to: 0...1)
         value.substrate_relief = substrateRelief.clamped(to: 0...1)
@@ -413,6 +435,9 @@ struct SeamDiagnostics: Codable, Sendable {
 
 /// How the core built the geometry (PBRLabDerivationInfo; the manifest's `relief`, algorithm 1.3.0).
 struct ReliefDiagnostics: Sendable, Equatable {
+    var learnedFormRmsSlope: Float = 0
+    var bakedLighting: Float = 0
+    var bakedLightingRemoved: Float = 0
     let heightSpanTileWidths: Float
     let rmsSlope: Float
     let learnedFormShare: Float
@@ -663,7 +688,10 @@ enum MaterialProcessor {
                                        heightGradientDelta: cSeam.height_gradient_delta,
                                        albedoValueDelta: cSeam.albedo_value_delta)
                 let info = PBRLabGetDerivationInfo(result)
-                relief = ReliefDiagnostics(heightSpanTileWidths: info.height_span_tile_widths, rmsSlope: info.rms_slope,
+                relief = ReliefDiagnostics(learnedFormRmsSlope: info.learned_form_rms_slope,
+                                           bakedLighting: info.baked_lighting,
+                                           bakedLightingRemoved: info.baked_lighting_removed,
+                                           heightSpanTileWidths: info.height_span_tile_widths, rmsSlope: info.rms_slope,
                                            learnedFormShare: info.learned_form_share,
                                            learnedDetailCorrelation: info.learned_detail_correlation,
                                            detailPolarity: Int(info.detail_polarity),

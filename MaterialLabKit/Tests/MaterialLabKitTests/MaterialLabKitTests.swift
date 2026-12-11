@@ -19,15 +19,52 @@ func makeTestImage(size: Int, seed: Double = 1, in folder: URL) throws -> URL {
             pixels[i + 2] = UInt8(max(0, min(255, h * 0.72 * 255)))
         }
     }
+    return try writeTestPixels(pixels, size: size, to: folder.appending(path: "test-\(size)-\(Int(seed)).png"))
+}
+
+private func writeTestPixels(_ pixels: [UInt8], size: Int, to url: URL) throws -> URL {
     let provider = CGDataProvider(data: Data(pixels) as CFData)!
     let image = CGImage(width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size * 4,
                         space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
                         provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
-    let url = folder.appendingPathComponent("test-\(size)-\(Int(seed)).png")
     let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
     CGImageDestinationAddImage(destination, image, nil)
     #expect(CGImageDestinationFinalize(destination))
     return url
+}
+
+private func makeLitGuideFixture(in folder: URL) throws -> (MaterialSource, GuideNormals) {
+    let size = 128
+    var photo = [UInt8](repeating: 255, count: size * size * 4)
+    var normals = photo
+    for y in 0..<size {
+        for x in 0..<size {
+            let u = Double(x) / Double(size) * 2 * .pi
+            let v = Double(y) / Double(size) * 2 * .pi
+            let dx = 0.6 * cos(3 * u) * cos(4 * v)
+            let dy = 0.8 * sin(3 * u) * sin(4 * v)
+            let length = sqrt(1 + dx * dx + dy * dy)
+            let offset = (y * size + x) * 4
+            for (channel, component) in [-dx, -dy, 1].enumerated() {
+                normals[offset + channel] = UInt8((127.5 * (1 + component / length)).rounded())
+            }
+            let nx = Double(normals[offset]) / 127.5 - 1
+            let ny = Double(normals[offset + 1]) / 127.5 - 1
+            let nz = Double(normals[offset + 2]) / 127.5 - 1
+            let linear = 0.4 * max(0.05, (-0.5 * nx + 0.5 * ny + 0.7 * nz) / sqrt(0.99))
+            let value = UInt8((255 * (1.055 * pow(linear, 1 / 2.4) - 0.055)).rounded())
+            for channel in 0..<3 { photo[offset + channel] = value }
+        }
+    }
+    let url = try writeTestPixels(photo, size: size, to: folder.appending(path: "lit-guide.png"))
+    let bytes = Data(normals)
+    let model = LearnedModelInfo(origin: .environment, compiledURL: url, modelFile: "fixture.mlmodelc",
+                                 weightsSHA256: MaterialEngine.sha256Hex(bytes),
+                                 mogeCommit: String(repeating: "0", count: 40), version: "fixture", installedAt: .distantPast)
+    let guide = GuideNormals(rgba8: bytes, size: size, workResolution: size, tiles: 1,
+                             tiling: "wrap_padded_rot180_detilted_v2", sha256: MaterialEngine.sha256Hex(bytes),
+                             computeUnits: .cpuOnly, model: model, inferenceDuration: 0, wasCached: false)
+    return (MaterialSource(imageURL: url), guide)
 }
 
 func temporaryFolder() throws -> URL {
@@ -37,6 +74,61 @@ func temporaryFolder() throws -> URL {
 }
 
 struct DerivationTests {
+    @Test func libraryPresetsCarryTheSixteenFields() {
+        for preset in LibraryPreset.all {
+            let recipe = MaterialRecipe.library(preset)
+            #expect(recipe.learnedFormAmplitude == preset.recipe.learned_form_amplitude)
+            #expect(recipe.bakedLightRemoval == preset.recipe.baked_light_removal)
+            #expect(recipe.detailEvenness == preset.recipe.detail_evenness)
+        }
+        #expect(LibraryPreset.all.filter { $0.recipe.detail_evenness > 0 }.count == 9)
+    }
+
+    @Test func oldRecipeJSONWithoutSixteenFieldsDecodesToPriorDefaults() throws {
+        for prior in MaterialPreset.allCases {
+            let defaults = MaterialEngine.defaultRecipe(for: prior)
+            let data = try JSONEncoder().encode(["preset": prior])
+            let recipe = try JSONDecoder().decode(MaterialRecipe.self, from: data)
+            #expect(recipe.learnedFormAmplitude == defaults.learnedFormAmplitude)
+            #expect(recipe.bakedLightRemoval == defaults.bakedLightRemoval)
+            #expect(recipe.detailEvenness == defaults.detailEvenness)
+        }
+    }
+
+    @Test func manifestsRecordTheSixteenRecipeAndReliefFields() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (source, guide) = try makeLitGuideFixture(in: folder)
+        let preset = try #require(LibraryPreset.named("bare-sheet-metal"))
+        var recipe = MaterialRecipe.library(preset)
+        recipe.guideNormalWeight = 1
+        let material = try MaterialEngine.derive(source: source, recipe: recipe, preparedGuide: guide)
+        let bundle = try MaterialBundle.export(material, into: folder)
+        let bytes = try Data(contentsOf: bundle.appending(path: "manifest.json"))
+        let manifest = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        let recorded = try #require(manifest["recipe"] as? [String: Any])
+        #expect((0...2).contains(try #require(recorded["learned_form_amplitude"] as? Double)))
+        #expect((0...1).contains(try #require(recorded["baked_light_removal"] as? Double)))
+        #expect(abs((try #require(recorded["detail_evenness"] as? Double)) - Double(recipe.detailEvenness)) < 0.0001)
+        let relief = try #require(manifest["relief"] as? [String: Double])
+        #expect((0...1e4).contains(try #require(relief["learned_form_rms_slope"])))
+        #expect((0.03...1).contains(try #require(relief["baked_lighting"])))
+        #expect((try #require(relief["baked_lighting_removed"])) > 0)
+    }
+
+    @Test func reopenedBundleDoesNotDeLightTwice() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (source, guide) = try makeLitGuideFixture(in: folder)
+        var recipe = MaterialEngine.defaultRecipe(for: .stone)
+        recipe.guideNormalWeight = 1
+        let material = try MaterialEngine.derive(source: source, recipe: recipe, preparedGuide: guide)
+        #expect(material.relief.bakedLightingRemoved > 0)
+        let bundle = try MaterialBundle.export(material, into: folder)
+        let reopened = try MaterialBundle.openMaterialBundle(bundle).recipe
+        #expect(reopened.bakedLightRemoval == 0)
+    }
+
     @Test func derivesEveryMapThroughTheBridgeAtTheRequestedSize() async throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

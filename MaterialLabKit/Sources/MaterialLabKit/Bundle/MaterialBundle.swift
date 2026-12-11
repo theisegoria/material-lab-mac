@@ -156,6 +156,17 @@ public enum MaterialBundle {
                 throw MaterialBundleError.invalidCapture("recipe albedoRepair must be off, auto, quilt or blend")
             }
         }
+        let optionalFields: [(String, ClosedRange<Double>)] = [
+            ("learnedFormAmplitude", 0...2),
+            ("bakedLightRemoval", 0...1),
+            ("detailEvenness", 0...1),
+        ]
+        for (key, range) in optionalFields where recipe[key] != nil {
+            guard let value = recipe[key] as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID(),
+                  range.contains(value.doubleValue) else {
+                throw MaterialBundleError.invalidCapture("recipe \(key) is out of range")
+            }
+        }
         if let raw = recipe["guideNormalWeight"] {
             guard let value = raw as? Double, value.isFinite, (0...1).contains(value) else {
                 throw MaterialBundleError.invalidCapture("recipe guideNormalWeight is out of range")
@@ -199,6 +210,10 @@ public enum MaterialBundle {
             number(key).map { min(range.upperBound, max(range.lowerBound, $0)) } ?? current
         }
         recipe.tileMetres = bounded("tile_metres", MaterialRecipe.Range.tileMetres, recipe.tileMetres)
+        recipe.learnedFormAmplitude = bounded("learned_form_amplitude", MaterialRecipe.Range.learnedFormAmplitude, recipe.learnedFormAmplitude)
+        recipe.detailEvenness = bounded("detail_evenness", MaterialRecipe.Range.detailEvenness, recipe.detailEvenness)
+        // The exported albedo has already been conditioned.
+        recipe.bakedLightRemoval = 0
         recipe.midReliefShare = bounded("mid_relief_share", MaterialRecipe.Range.midReliefShare, recipe.midReliefShare)
         recipe.roughnessAlbedoLimit = bounded("roughness_albedo_limit", MaterialRecipe.Range.unit, recipe.roughnessAlbedoLimit)
         recipe.substrateRelief = bounded("substrate_relief", MaterialRecipe.Range.unit, recipe.substrateRelief)
@@ -247,6 +262,9 @@ public enum MaterialBundle {
         recipe.guideNormalWeight = number("guideNormalWeight", MaterialRecipe.Range.guideNormalWeight) ?? recipe.guideNormalWeight
         recipe.albedoRepair = (raw["albedoRepair"] as? String).flatMap(AlbedoRepair.init(rawValue:)) ?? .off
         recipe.tileMetres = number("tileMetres", MaterialRecipe.Range.tileMetres) ?? recipe.tileMetres
+        recipe.learnedFormAmplitude = number("learnedFormAmplitude", MaterialRecipe.Range.learnedFormAmplitude) ?? recipe.learnedFormAmplitude
+        recipe.bakedLightRemoval = number("bakedLightRemoval", MaterialRecipe.Range.bakedLightRemoval) ?? recipe.bakedLightRemoval
+        recipe.detailEvenness = number("detailEvenness", MaterialRecipe.Range.detailEvenness) ?? recipe.detailEvenness
         recipe.midReliefShare = number("midReliefShare", MaterialRecipe.Range.midReliefShare) ?? recipe.midReliefShare
         recipe.roughnessAlbedoLimit = number("roughnessAlbedoLimit", MaterialRecipe.Range.unit) ?? recipe.roughnessAlbedoLimit
         recipe.substrateRelief = number("substrateRelief", MaterialRecipe.Range.unit) ?? recipe.substrateRelief
@@ -423,6 +441,9 @@ public enum MaterialBundle {
                 "seamless_mode": recipe.seamlessMode.rawValue,
                 "albedo_repair": (material.repair?.mode ?? .off).rawValue,
                 "guide_normal_weight": tidy(material.guide == nil ? 0 : recipe.guideNormalWeight),
+                "learned_form_amplitude": tidy(recipe.learnedFormAmplitude),
+                "baked_light_removal": tidy(recipe.bakedLightRemoval),
+                "detail_evenness": tidy(recipe.detailEvenness),
                 "mid_relief_share": tidy(recipe.midReliefShare),
                 "tile_metres": tidy(recipe.tileMetres),
                 "roughness_albedo_limit": tidy(recipe.roughnessAlbedoLimit),
@@ -436,6 +457,9 @@ public enum MaterialBundle {
                 "albedo_value_delta": tidy(material.seams.albedoValue)
             ],
             "relief": [
+                "learned_form_rms_slope": tidy(material.relief.learnedFormRmsSlope),
+                "baked_lighting": tidy(material.relief.bakedLighting),
+                "baked_lighting_removed": tidy(material.relief.bakedLightingRemoved),
                 "height_span_tile_widths": tidy(material.relief.heightSpanTileWidths),
                 "rms_slope": tidy(material.relief.rmsSlope),
                 "learned_form_share": tidy(material.relief.learnedFormShare),

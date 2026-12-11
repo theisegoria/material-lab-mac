@@ -11,6 +11,15 @@ import XCTest
 @testable import MaterialCapture
 
 final class MaterialCaptureTests: XCTestCase {
+    func testLibraryPresetKeepsDetailEvenness() {
+        for preset in LibraryPreset.all {
+            let recipe = MaterialRecipe(preset: .stone).applyingLibraryPreset(preset)
+            XCTAssertEqual(recipe.detailEvenness, preset.recipe.detail_evenness)
+            XCTAssertEqual(recipe.bakedLightRemoval, preset.recipe.baked_light_removal)
+            XCTAssertEqual(recipe.learnedFormAmplitude, preset.recipe.learned_form_amplitude)
+        }
+    }
+
     func testFlatPaintedPatternDoesNotInventGeometry() throws {
         let image = checkerboard(size: 256)
         let recipe = MaterialRecipe(preset: .flat)
@@ -693,6 +702,13 @@ final class MaterialCaptureTests: XCTestCase {
         XCTAssertEqual(section["measured_form"] as? Bool, true)
         XCTAssertGreaterThan(section["height_span_mm"] as? Double ?? 0, 0)
         let recipe = try XCTUnwrap(manifest["recipe"] as? [String: Any])
+        for key in ["learned_form_amplitude", "baked_light_removal", "detail_evenness"] {
+            XCTAssertTrue(try XCTUnwrap(recipe[key] as? Double).isFinite)
+        }
+        let relief = try XCTUnwrap(manifest["relief"] as? [String: Any])
+        for key in ["learned_form_rms_slope", "baked_lighting", "baked_lighting_removed"] {
+            XCTAssertTrue(try XCTUnwrap(relief[key] as? Double).isFinite)
+        }
         XCTAssertEqual(recipe["tile_metres"] as? Double ?? 0, Double(measured.widthMetres), accuracy: 1e-3)
         if let host = ProcessInfo.processInfo.environment["EXPORT_DIR"], !host.isEmpty {
             let destination = URL(fileURLWithPath: host).appending(path: "lidar-" + folder.lastPathComponent)

@@ -71,6 +71,9 @@ enum MaterialBundleWriter {
             "seamless_mode": recipe.seamlessMode.rawValue,
             "albedo_repair": (material.repair?.mode ?? .off).rawValue,
             "guide_normal_weight": tidy(learned ? recipe.guideNormalWeight : 0),
+            "learned_form_amplitude": tidy(recipe.learnedFormAmplitude.clamped(to: MaterialRecipe.learnedFormAmplitudeRange)),
+            "baked_light_removal": tidy(recipe.bakedLightRemoval.clamped(to: MaterialRecipe.bakedLightRemovalRange)),
+            "detail_evenness": tidy(recipe.detailEvenness.clamped(to: MaterialRecipe.detailEvennessRange)),
             "mid_relief_share": tidy(recipe.midReliefShare.clamped(to: MaterialRecipe.midReliefShareRange)),
             // The tile size the core used: the recipe's, or the LiDAR-measured crop width when the recipe left it 0.
             "tile_metres": tidy((material.measuredTileMetres ?? recipe.tileMetres).clamped(to: MaterialRecipe.tileMetresRange)),
@@ -113,6 +116,9 @@ enum MaterialBundleWriter {
                 "albedo_value_delta": tidy(material.seam.albedoValueDelta)
             ],
             "relief": [
+                "learned_form_rms_slope": tidy(relief.learnedFormRmsSlope),
+                "baked_lighting": tidy(relief.bakedLighting),
+                "baked_lighting_removed": tidy(relief.bakedLightingRemoved),
                 "height_span_tile_widths": tidy(relief.heightSpanTileWidths),
                 "rms_slope": tidy(relief.rmsSlope),
                 "learned_form_share": tidy(relief.learnedFormShare),

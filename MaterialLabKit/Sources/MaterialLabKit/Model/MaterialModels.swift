@@ -117,6 +117,9 @@ public struct MaterialRecipe: Equatable, Sendable {
     /// Physical width of the tile in metres; 0 = unknown (treated as 1 m).
     public var tileMetres: Float = 0
     /// Minimum share of the relief carried by 4–30 mm features (seams, chips, fasteners).
+    public var learnedFormAmplitude: Float = 0
+    public var bakedLightRemoval: Float = 0
+    public var detailEvenness: Float = 0
     public var midReliefShare: Float = 0
     /// How far roughness may follow the albedo's brightness; 1 = no limit.
     public var roughnessAlbedoLimit: Float = 0.45
@@ -166,6 +169,9 @@ public struct MaterialRecipe: Equatable, Sendable {
         public static let seamlessBlend: ClosedRange<Float> = 0...0.45
         public static let guideNormalWeight: ClosedRange<Float> = 0...1
         public static let tileMetres: ClosedRange<Float> = 0...64
+        public static let learnedFormAmplitude: ClosedRange<Float> = 0...2
+        public static let bakedLightRemoval: ClosedRange<Float> = 0...1
+        public static let detailEvenness: ClosedRange<Float> = 0...1
         public static let midReliefShare: ClosedRange<Float> = 0...0.8
         public static let unit: ClosedRange<Float> = 0...1
     }
@@ -203,6 +209,7 @@ extension MaterialRecipe: Codable {
         case aoStrength, albedoEqualize, seamlessBlend, guideNormalWeight, seamlessMode, albedoRepair
         case reliefMaskPath, heightOverridePath, materialPreset
         case authoredAlbedo, normalMapPath, normalMapDirectX, roughnessMapPath, aoMapPath, metalnessMapPath
+        case learnedFormAmplitude, bakedLightRemoval, detailEvenness
         case tileMetres, midReliefShare, roughnessAlbedoLimit, substrateRelief, nativeDetail
     }
 
@@ -248,6 +255,9 @@ extension MaterialRecipe: Codable {
             return next.isFinite ? min(range.upperBound, max(range.lowerBound, next)) : current
         }
         tileMetres = clamped(.tileMetres, tileMetres, Range.tileMetres)
+        learnedFormAmplitude = clamped(.learnedFormAmplitude, learnedFormAmplitude, Range.learnedFormAmplitude)
+        bakedLightRemoval = clamped(.bakedLightRemoval, bakedLightRemoval, Range.bakedLightRemoval)
+        detailEvenness = clamped(.detailEvenness, detailEvenness, Range.detailEvenness)
         midReliefShare = clamped(.midReliefShare, midReliefShare, Range.midReliefShare)
         roughnessAlbedoLimit = clamped(.roughnessAlbedoLimit, roughnessAlbedoLimit, Range.unit)
         substrateRelief = clamped(.substrateRelief, substrateRelief, Range.unit)
@@ -285,6 +295,9 @@ extension MaterialRecipe: Codable {
         try c.encodeIfPresent(aoMapURL?.path, forKey: .aoMapPath)
         try c.encodeIfPresent(metalnessMapURL?.path, forKey: .metalnessMapPath)
         try c.encode(tileMetres, forKey: .tileMetres)
+        try c.encode(learnedFormAmplitude, forKey: .learnedFormAmplitude)
+        try c.encode(bakedLightRemoval, forKey: .bakedLightRemoval)
+        try c.encode(detailEvenness, forKey: .detailEvenness)
         try c.encode(midReliefShare, forKey: .midReliefShare)
         try c.encode(roughnessAlbedoLimit, forKey: .roughnessAlbedoLimit)
         try c.encode(substrateRelief, forKey: .substrateRelief)
@@ -466,6 +479,9 @@ public struct MaterialSeamMetrics: Sendable {
 
 /// How the core built the geometry (PBRLabDerivationInfo, manifest `relief`, algorithm 1.3.0).
 public struct MaterialRelief: Sendable {
+    public var learnedFormRmsSlope: Float = 0
+    public var bakedLighting: Float = 0
+    public var bakedLightingRemoved: Float = 0
     public let heightSpanTileWidths: Float
     public let rmsSlope: Float
     public let learnedFormShare: Float
