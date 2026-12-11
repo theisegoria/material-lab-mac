@@ -375,7 +375,9 @@ public enum MaterialBundle {
         return (image.width, image.height, image.bitsPerComponent)
     }
 
-    public static func export(_ material: DerivedMaterial, into folder: URL) throws -> URL {
+    public static func export(_ material: DerivedMaterial, into folder: URL,
+                              control: DerivationControl? = nil) throws -> URL {
+        if control?.shouldContinue == false { throw MaterialEngineError.cancelled }
         let fm = FileManager.default
         let name = exportSlug(material.source.semanticLabel)
         let suffix = String(UUID().uuidString.prefix(8)).lowercased()
@@ -385,6 +387,7 @@ public enum MaterialBundle {
         defer { try? fm.removeItem(at: temp) }
         var mapManifest: [String: [String: Any]] = [:]
         for kind in MaterialMapKind.allCases where kind.isExported {
+            if control?.shouldContinue == false { throw MaterialEngineError.cancelled }
             guard let map = material.maps[kind] else { continue }
             let filename = "\(kind.exportedName).png"
             let url = temp.appendingPathComponent(filename)
@@ -533,6 +536,7 @@ public enum MaterialBundle {
         }
         let json = try JSONSerialization.data(withJSONObject: cleanManifest, options: [.prettyPrinted, .sortedKeys])
         try json.write(to: temp.appendingPathComponent("manifest.json"), options: .atomic)
+        if control?.shouldContinue == false { throw MaterialEngineError.cancelled }
         try fm.moveItem(at: temp, to: final)
         return final
     }

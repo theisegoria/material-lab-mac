@@ -22,6 +22,8 @@ struct MaterialWorkspace: View {
         .toolbar { toolbarContent }
     }
 
+    private var processingProgress: Float { store.isBatching ? store.batchProgress : store.progress }
+
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
@@ -47,7 +49,7 @@ struct MaterialWorkspace: View {
         }
         ToolbarItemGroup(placement: .primaryAction) {
             if store.isDeriving || store.isBatching || store.isExporting || store.isImporting {
-                ProgressView(value: Double(store.isBatching ? store.batchProgress : store.progress))
+                ProgressView(value: Double(store.isExporting ? store.exportProgress : processingProgress))
                     .progressViewStyle(.circular)
                     .controlSize(.small)
                     .help(store.status)

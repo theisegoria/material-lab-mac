@@ -72,6 +72,7 @@ final class MaterialLabStore {
     var isDeriving = false
     var isBatching = false
     var isExporting = false
+    var exportProgress: Float = 0
     var isImporting = false
     var autoDerive = UserDefaults.standard.object(forKey: "materialLab.autoDerive") as? Bool ?? true {
         didSet {
@@ -152,6 +153,8 @@ final class MaterialLabStore {
     @ObservationIgnored private var lastUndoRegistration: (source: String, at: Date)?
     @ObservationIgnored private var suppressRecipeObserver = false
     @ObservationIgnored private var deriveControl: DerivationControl?
+    @ObservationIgnored private var exportControl: DerivationControl?
+    @ObservationIgnored private var exportGeneration = 0
     @ObservationIgnored private var batchControl: DerivationControl?
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
     @ObservationIgnored private var deriveGeneration = 0
@@ -528,7 +531,7 @@ final class MaterialLabStore {
         progress = 0
         isDeriving = true
         derivationError = nil
-        status = "Deriving maps for \(source.displayName)…"
+        if !isExporting { status = "Deriving maps for \(source.displayName)…" }
         Task.detached(priority: .userInitiated) { [weak self] in
             let result = Result {
                 try MaterialEngine.derive(source: source, recipe: chosenRecipe, control: control, learnedCoarse: coarseLearned)
@@ -557,20 +560,22 @@ final class MaterialLabStore {
             if announce, value.guide?.isCoarse != true { sounds.play(.deriveComplete) }
             if !value.maps.keys.contains(selectedMap) { selectedMap = .albedo }
             let ms = Int((value.duration * 1000).rounded())
-            status = recipe == chosenRecipe
-                ? "Derived \(value.maps.count) maps in \(ms) ms."
-                : "Recipe changed while deriving; updating…"
+            if !isExporting {
+                status = recipe == chosenRecipe
+                    ? "Derived \(value.maps.count) maps in \(ms) ms."
+                    : "Recipe changed while deriving; updating…"
+            }
             if recipe != chosenRecipe, autoDerive { scheduleDerive() }
             else if value.guide?.isCoarse == true {
                 // The quick learned field is on screen; compute the full-quality one now (then it is cached).
-                status = "Showing a quick learned estimate; refining…"
+                if !isExporting { status = "Showing a quick learned estimate; refining…" }
                 deriveSelected(coarseLearned: false, announce: announce)
             }
         case .failure(let error):
             if case MaterialEngineError.cancelled = error { return }
             if announce { sounds.play(.error) }
             derivationError = error.localizedDescription
-            status = "Derivation failed: \(error.localizedDescription)"
+            if !isExporting { status = "Derivation failed: \(error.localizedDescription)" }
         }
     }
 
@@ -578,6 +583,7 @@ final class MaterialLabStore {
         debounceTask?.cancel()
         deriveControl?.cancel()
         batchControl?.cancel()
+        exportControl?.cancel()
         status = "Cancelling after the current processing step…"
     }
 
@@ -620,25 +626,29 @@ final class MaterialLabStore {
             NSSound.beep()
             return
         }
-        guard let derived = currentMaterial, let destination = chooseDestination() else { return }
-        isExporting = true
+        guard let destination = chooseDestination() else { return }
+        exportSelected(to: destination)
+    }
+
+    func exportSelected(to destination: URL) {
+        guard exportBlocker == nil, let derived = currentMaterial else { return }
         let targets = ExportTarget.named(exportTargets)
         let size = exportSize
         status = size != derived.working.size
             ? "Deriving at \(size) × \(size) for export…"
             : targets.isEmpty ? "Exporting validated PNG maps and manifest…"
                               : "Exporting the bundle and \(targets.count) formats…"
-        let control = DerivationControl { [weak self] value in
-            Task { @MainActor in self?.progress = value }
-        }
-        deriveControl = control
+        let control = beginExport()
         Task.detached(priority: .userInitiated) { [weak self] in
             let result = Result { () throws -> (URL, Int) in
                 // The live material is 1024; other sizes are derived again with the same source and recipe.
                 let material = size == derived.working.size ? derived
                     : try MaterialEngine.derive(source: derived.source, recipe: derived.recipe, size: size, control: control)
-                let bundle = try MaterialBundle.export(material, into: destination)
-                for target in targets { try target.export(bundle: bundle) }
+                let bundle = try MaterialBundle.export(material, into: destination, control: control)
+                for target in targets {
+                    guard control.shouldContinue else { throw MaterialEngineError.cancelled }
+                    try target.export(bundle: bundle)
+                }
                 return (bundle, targets.count)
             }
             await self?.finishExport(result)
@@ -666,19 +676,21 @@ final class MaterialLabStore {
         do { destination = try Self.handoffFolder() } catch {
             alert = MaterialAlert(title: "Hand-Off Failed", message: error.localizedDescription); return
         }
-        isExporting = true
         let size = exportSize
         status = size != derived.working.size ? "Deriving at \(size) × \(size) for Neural Texture Studio…" : "Preparing the material for Neural Texture Studio…"
-        let control = DerivationControl { [weak self] value in Task { @MainActor in self?.progress = value } }
-        deriveControl = control
+        let control = beginExport()
         Task.detached(priority: .userInitiated) { [weak self] in
             let result = Result { () throws -> URL in
                 let material = size == derived.working.size ? derived
                     : try MaterialEngine.derive(source: derived.source, recipe: derived.recipe, size: size, control: control)
-                return try MaterialBundle.export(material, into: destination)
+                return try MaterialBundle.export(material, into: destination, control: control)
             }
             switch result {
             case .success(let bundle):
+                guard control.shouldContinue else {
+                    await self?.finishHandoff(.failure(MaterialEngineError.cancelled))
+                    return
+                }
                 let configuration = NSWorkspace.OpenConfiguration()
                 configuration.activates = true
                 do {
@@ -691,9 +703,24 @@ final class MaterialLabStore {
         }
     }
 
+    private func beginExport() -> DerivationControl {
+        exportGeneration += 1
+        let generation = exportGeneration
+        isExporting = true
+        exportProgress = 0
+        let control = DerivationControl { [weak self] value in
+            Task { @MainActor in
+                guard let self, self.isExporting, self.exportGeneration == generation else { return }
+                self.exportProgress = value
+            }
+        }
+        exportControl = control
+        return control
+    }
+
     func finishHandoff(_ result: Result<URL, Error>) {
         isExporting = false
-        deriveControl = nil
+        exportControl = nil
         switch result {
         case .success(let url):
             lastExportURL = url
@@ -727,7 +754,7 @@ final class MaterialLabStore {
 
     private func finishExport(_ result: Result<(URL, Int), Error>) {
         isExporting = false
-        deriveControl = nil
+        exportControl = nil
         switch result {
         case .success(let (url, formats)):
             lastExportURL = url
