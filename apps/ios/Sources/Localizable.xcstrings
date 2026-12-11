@@ -933,6 +933,38 @@
         }
       }
     },
+    "Clear Neural Texture Studio Hand-Offs?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Neural Texture Studio Hand-Offs?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neural Texture Studioの引き渡しデータを消去しますか？"
+          }
+        }
+      }
+    },
+    "Clear Neural Texture Studio Hand-Offs…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Neural Texture Studio Hand-Offs…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neural Texture Studioの引き渡しデータを消去…"
+          }
+        }
+      }
+    },
     "Close": {
       "localizations": {
         "ja": {
@@ -2037,6 +2069,22 @@
         }
       }
     },
+    "Hand-offs are kept until you clear them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand-offs are kept until you clear them."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引き渡しデータは消去するまで保持されます。"
+          }
+        }
+      }
+    },
     "Height": {
       "extractionState": "manual",
       "localizations": {
@@ -2698,6 +2746,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "苔"
+          }
+        }
+      }
+    },
+    "Move %@ to the Trash? Neural Texture Studio projects that use these bundles may lose their source maps.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move %@ to the Trash? Neural Texture Studio projects that use these bundles may lose their source maps."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@をゴミ箱に移動しますか？これらのバンドルを使用するNeural Texture Studioプロジェクトは、ソースマップにアクセスできなくなる場合があります。"
+          }
+        }
+      }
+    },
+    "Move to Trash": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Trash"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゴミ箱に移動"
+          }
+        }
+      }
+    },
+    "Moved %@ of Neural Texture Studio hand-offs to the Trash.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved %@ of Neural Texture Studio hand-offs to the Trash."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neural Texture Studioの引き渡しデータを%@ゴミ箱に移動しました。"
           }
         }
       }
@@ -4110,6 +4206,22 @@
         }
       }
     },
+    "Some Hand-Offs Could Not Be Cleared": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some Hand-Offs Could Not Be Cleared"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消去できなかった引き渡しデータがあります"
+          }
+        }
+      }
+    },
     "Sort By": {
       "localizations": {
         "ja": {
@@ -4561,6 +4673,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "フラッシュペアの2枚の写真を位置合わせできませんでした。iPhoneを動かさないようにしてください。"
+          }
+        }
+      }
+    },
+    "There are no Neural Texture Studio hand-offs to clear.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no Neural Texture Studio hand-offs to clear."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消去するNeural Texture Studioの引き渡しデータはありません。"
           }
         }
       }

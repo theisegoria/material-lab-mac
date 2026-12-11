@@ -73,6 +73,8 @@ final class MaterialLabStore {
     var isBatching = false
     var isExporting = false
     var exportProgress: Float = 0
+    private var isClearingHandoffs = false
+    var canClearHandoffs: Bool { !isExporting && !isClearingHandoffs }
     var isImporting = false
     var autoDerive = UserDefaults.standard.object(forKey: "materialLab.autoDerive") as? Bool ?? true {
         didSet {
@@ -660,11 +662,14 @@ final class MaterialLabStore {
     /// The companion compressor, found by bundle identifier; nil when it is not installed.
     static let neuralTextureStudioBundleID = "io.github.theisegoria.neuraltexturestudio"
     var neuralTextureStudioURL: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.neuralTextureStudioBundleID) }
-    var canSendToNeuralTextureStudio: Bool { currentMaterial != nil && exportBlocker == nil && !isExporting }
+    var canSendToNeuralTextureStudio: Bool {
+        currentMaterial != nil && exportBlocker == nil && !isClearingHandoffs
+    }
 
     /// Exports the current material as a .pbrmaterial bundle at the export size into the app's hand-off folder and opens
     /// it in Neural Texture Studio, which reads the bundle's manifest for every map's role. No save panel, no import step.
     func sendToNeuralTextureStudio() {
+        guard !isClearingHandoffs else { return }
         if let blocker = exportBlocker { status = blocker; NSSound.beep(); return }
         guard let derived = currentMaterial else { return }
         guard let app = neuralTextureStudioURL else {
@@ -725,7 +730,8 @@ final class MaterialLabStore {
         case .success(let url):
             lastExportURL = url
             sounds.play(.exportComplete)
-            status = "Sent \(url.lastPathComponent) to Neural Texture Studio."
+            status = "Sent \(url.lastPathComponent) to Neural Texture Studio. "
+                + String(localized: "Hand-offs are kept until you clear them.")
         case .failure(MaterialEngineError.cancelled):
             status = "Hand-off cancelled."
         case .failure(let error):
@@ -735,21 +741,91 @@ final class MaterialLabStore {
         }
     }
 
-    /// A fresh folder per hand-off under Application Support, so bundles never collide; old hand-offs (over a week)
-    /// are removed first.
-    static func handoffFolder(now: Date = .now) throws -> URL {
-        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+    private static func handoffRoot() throws -> URL {
+        try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                    appropriateFor: nil, create: true)
             .appendingPathComponent("Material Lab/Neural Texture Studio Hand-Off", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        if let old = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey]) {
-            for url in old {
-                let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? now
-                if now.timeIntervalSince(date) > 7 * 86_400 { try? FileManager.default.removeItem(at: url) }
-            }
-        }
-        let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    }
+
+    /// A fresh folder per hand-off keeps paths referenced by Neural Texture Studio projects stable.
+    static func handoffFolder(root: URL? = nil) throws -> URL {
+        let folder = try (root ?? handoffRoot()).appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
+    }
+
+    func clearHandoffs() {
+        guard canClearHandoffs else { return }
+        isClearingHandoffs = true
+        Task {
+            defer { isClearingHandoffs = false }
+            do {
+                let root = try Self.handoffRoot()
+                let entries = try await Task.detached { try Self.handoffEntries(at: root) }.value
+                guard !entries.isEmpty else {
+                    status = String(localized: "There are no Neural Texture Studio hand-offs to clear.")
+                    return
+                }
+                let total = ByteCountFormatter.string(fromByteCount: entries.reduce(0) { $0 + $1.bytes }, countStyle: .file)
+                let confirmation = NSAlert()
+                confirmation.messageText = String(localized: "Clear Neural Texture Studio Hand-Offs?")
+                confirmation.informativeText = String(localized: "Move \(total) to the Trash? Neural Texture Studio projects that use these bundles may lose their source maps.")
+                confirmation.addButton(withTitle: String(localized: "Move to Trash"))
+                confirmation.addButton(withTitle: String(localized: "Cancel"))
+                let response: NSApplication.ModalResponse
+                if let window = NSApp.keyWindow {
+                    response = await confirmation.beginSheetModal(for: window)
+                } else {
+                    response = confirmation.runModal()
+                }
+                guard response == .alertFirstButtonReturn else { return }
+                let cleanup = await Task.detached {
+                    var cleared: Int64 = 0
+                    var failures: [String] = []
+                    for entry in entries {
+                        do {
+                            try FileManager.default.trashItem(at: entry.url, resultingItemURL: nil)
+                            cleared += entry.bytes
+                        } catch {
+                            failures.append(error.localizedDescription)
+                        }
+                    }
+                    return (cleared, failures)
+                }.value
+                let cleared = ByteCountFormatter.string(fromByteCount: cleanup.0, countStyle: .file)
+                status = String(localized: "Moved \(cleared) of Neural Texture Studio hand-offs to the Trash.")
+                if !cleanup.1.isEmpty {
+                    alert = MaterialAlert(title: String(localized: "Some Hand-Offs Could Not Be Cleared"),
+                                          message: cleanup.1.prefix(6).joined(separator: "\n"))
+                }
+            } catch {
+                alert = MaterialAlert(title: String(localized: "Some Hand-Offs Could Not Be Cleared"),
+                                      message: error.localizedDescription)
+            }
+        }
+    }
+
+    nonisolated private static func handoffEntries(at root: URL) throws -> [(url: URL, bytes: Int64)] {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: root.path) else { return [] }
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
+        let urls = try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: Array(keys))
+        return try urls.filter { UUID(uuidString: $0.lastPathComponent) != nil }.compactMap { url in
+            let values = try url.resourceValues(forKeys: keys)
+            guard values.isDirectory == true, values.isSymbolicLink != true else { return nil }
+            var listingError: Error?
+            guard let listing = fm.enumerator(at: url, includingPropertiesForKeys: Array(keys), errorHandler: { _, error in
+                listingError = error
+                return false
+            }) else { throw listingError ?? CocoaError(.fileReadUnknown) }
+            var bytes: Int64 = 0
+            while let file = listing.nextObject() as? URL {
+                let info = try file.resourceValues(forKeys: keys)
+                if info.isRegularFile == true { bytes += Int64(info.fileSize ?? 0) }
+            }
+            if let listingError { throw listingError }
+            return (url, bytes)
+        }
     }
 
     private func finishExport(_ result: Result<(URL, Int), Error>) {

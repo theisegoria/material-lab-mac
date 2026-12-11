@@ -97,6 +97,8 @@ struct MaterialLabApp: App {
                 Button("Send to Neural Texture Studio") { store.sendToNeuralTextureStudio() }
                     .keyboardShortcut("e", modifiers: [.command, .option])
                     .disabled(!store.canSendToNeuralTextureStudio)
+                Button(String(localized: "Clear Neural Texture Studio Hand-Offs…")) { store.clearHandoffs() }
+                    .disabled(!store.canClearHandoffs)
                 Button("Batch Export Eligible Sources…") { store.batchDeriveVisible() }
                     .disabled(store.isBatching || store.eligibleBatchSources.isEmpty)
                 BatchQueueCommand()
