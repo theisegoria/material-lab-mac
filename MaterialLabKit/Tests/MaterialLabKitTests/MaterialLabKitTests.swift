@@ -78,9 +78,10 @@ struct DerivationTests {
     @Test func libraryPresetsCarryTheSixteenFields() {
         for preset in LibraryPreset.all {
             let recipe = MaterialRecipe.library(preset)
-            #expect(recipe.learnedFormAmplitude == preset.recipe.learned_form_amplitude)
-            #expect(recipe.bakedLightRemoval == preset.recipe.baked_light_removal)
-            #expect(recipe.detailEvenness == preset.recipe.detail_evenness)
+            let native = MaterialEngine.nativeRecipe(for: recipe, size: 256, hasGuide: true)
+            #expect(native.learned_form_amplitude == preset.recipe.learned_form_amplitude)
+            #expect(native.baked_light_removal == preset.recipe.baked_light_removal)
+            #expect(native.detail_evenness == preset.recipe.detail_evenness)
         }
         #expect(LibraryPreset.all.filter { $0.recipe.detail_evenness > 0 }.count == 9)
     }

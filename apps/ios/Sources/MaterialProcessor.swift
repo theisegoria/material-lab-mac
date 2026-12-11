@@ -58,53 +58,50 @@ enum SeamlessMode: String, CaseIterable, Codable, Identifiable, Sendable {
     var cValue: UInt32 { self == .cut ? 1 : 0 }
 }
 
-/// Encoded camelCase into the .pbrcapture `recipe`. Fields added in algorithm 1.1.0 are always emitted.
+/// The capture wire format retains its legacy camelCase fields and optional metalness.
+/// MaterialLabKit owns the shared recipe values. Depth and the capture schema belong to the iPhone.
+@dynamicMemberLookup
 struct MaterialRecipe: Codable, Equatable, Sendable {
-    var preset: MaterialPreset
-    var heightStrength: Float
-    var heightPolarity: Int32
-    var roughnessBase: Float
-    var roughnessVariation: Float
-    var aoRadiusPixels: Float
-    var tileWrap: Bool
-    var assignedMetalness: Float?
-    var bentNormal: Bool
-    var normalStrength: Float
-    var normalYDown: Bool
-    var aoStrength: Float
-    var albedoEqualize: Float
-    var seamlessBlend: Float
-    /// Weight of learned (MoGe-2) form and detail orientation over the analytic relief (core 1.3.0): 0 = analytic only,
-    /// 1 = learned form with photo detail oriented by it.
-    var guideNormalWeight: Float = 0
-    /// Core 1.2.0 seam method for Make tileable; the core default is the seam cut.
-    var seamlessMode: SeamlessMode = .cut
-    /// Core 1.4.0: rebuild the albedo itself so it tiles; the repaired albedo feeds every derived map.
-    var albedoRepair: AlbedoRepair = .off
-    /// The material-library preset (LibraryPreset) this recipe started from; later edits keep the name, as the CLI
-    /// does. Recorded as recipe.material_preset in bundles.
-    var materialPreset: String?
-    /// Use the photo's depth (LiDAR on Pro iPhones) as a geometry guide, blended with learned geometry when both exist.
+    private var shared: MaterialLabKit.MaterialRecipe
     var depthGeometry = false
-    // Core 1.5.0; defaults come from the relief prior.
-    /// Physical width of the tile in metres; 0 = unknown (treated as 1 m).
-    var tileMetres: Float = 0
-    /// Minimum share of the relief carried by 4–30 mm features (seams, chips, fasteners).
-    var learnedFormAmplitude: Float = 0
-    var bakedLightRemoval: Float = 0
-    var detailEvenness: Float = 0
-    var midReliefShare: Float = 0
-    /// How far roughness may follow the albedo's brightness; 1 = no limit.
-    var roughnessAlbedoLimit: Float = 0.45
-    /// Flat prior only: fine unevenness of a painted or coated surface.
-    var substrateRelief: Float = 0
-    /// Core 1.7.0 native detail. Not a user setting: the processor sets it per derivation from the resolution
-    /// (`MaterialProcessor.nativeDetail`), and captures record the value their maps were derived with. Encoded only
-    /// when set, so captures below 4096 are unchanged.
-    var nativeDetail: Float = 0
+
+    subscript<Value>(dynamicMember key: WritableKeyPath<MaterialLabKit.MaterialRecipe, Value>) -> Value {
+        get { shared[keyPath: key] }
+        set { shared[keyPath: key] = newValue }
+    }
+
+    var preset: MaterialPreset { MaterialPreset(shared.preset.cValue) }
+    var assignedMetalness: Float? {
+        get { shared.assignedMetalnessEnabled ? shared.assignedMetalness : nil }
+        set {
+            shared.assignedMetalnessEnabled = newValue != nil
+            shared.assignedMetalness = newValue ?? 0
+        }
+    }
+
+    var bentNormal: Bool {
+        get { shared.bentNormalEnabled }
+        set { shared.bentNormalEnabled = newValue }
+    }
+
+    var seamlessMode: SeamlessMode {
+        get { shared.seamlessMode == .cut ? .cut : .blend }
+        set { shared.seamlessMode = newValue == .cut ? .cut : .blend }
+    }
+
+    var albedoRepair: AlbedoRepair {
+        get { AlbedoRepair(rawValue: shared.albedoRepair.rawValue) ?? .off }
+        set { shared.albedoRepair = MaterialLabKit.AlbedoRepair(rawValue: newValue.rawValue) ?? .off }
+    }
+
+    /// Captures record the applied native-detail value. Zero omits the field in legacy captures.
+    var nativeDetail: Float {
+        get { shared.nativeDetail ?? 0 }
+        set { shared.nativeDetail = newValue == 0 ? nil : newValue }
+    }
 
     /// Whether the core changes the albedo pixels (delighting, edge treatment or repair).
-    var conditionsAlbedo: Bool { albedoEqualize > 0 || seamlessBlend > 0 || albedoRepair != .off }
+    var conditionsAlbedo: Bool { self.albedoEqualize > 0 || self.seamlessBlend > 0 || albedoRepair != .off }
 
     static let heightStrengthRange: ClosedRange<Float> = 0...0.5
     static let roughnessVariationRange: ClosedRange<Float> = 0...1
@@ -120,64 +117,33 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
     static let midReliefShareRange: ClosedRange<Float> = 0...0.8
 
     init(preset: MaterialPreset) {
-        let defaults = PBRLabDefaultRecipe(preset.cValue)
-        self.preset = preset
-        heightStrength = defaults.height_strength
-        heightPolarity = defaults.height_polarity
-        roughnessBase = defaults.roughness_base
-        roughnessVariation = defaults.roughness_variation
-        aoRadiusPixels = defaults.ao_radius_pixels
-        tileWrap = defaults.tile_wrap != 0
-        assignedMetalness = nil
-        bentNormal = false
-        normalStrength = defaults.normal_strength
-        normalYDown = defaults.normal_y_down != 0
-        aoStrength = defaults.ao_strength
-        albedoEqualize = defaults.albedo_equalize
-        seamlessBlend = defaults.seamless_blend
-        seamlessMode = defaults.seamless_mode == 1 ? .cut : .blend
-        tileMetres = defaults.tile_metres
-        learnedFormAmplitude = defaults.learned_form_amplitude
-        bakedLightRemoval = defaults.baked_light_removal
-        detailEvenness = defaults.detail_evenness
-        midReliefShare = defaults.mid_relief_share
-        roughnessAlbedoLimit = defaults.roughness_albedo_limit
-        substrateRelief = defaults.substrate_relief
+        shared = MaterialEngine.defaultRecipe(for: MaterialLabKit.MaterialPreset(cValue: preset.cValue))
     }
 
-    /// A library preset's recipe (its prior plus tuned values), keeping the caller's export, tiling, lighting-cleanup
-    /// and learned-geometry choices.
-    func applyingLibraryPreset(_ library: LibraryPreset) -> Self {
-        let r = library.recipe
-        var next = applyingPreset(MaterialPreset(r.preset))
-        next.heightStrength = r.height_strength
-        next.heightPolarity = r.height_polarity
-        next.roughnessBase = r.roughness_base
-        next.roughnessVariation = r.roughness_variation
-        next.aoRadiusPixels = r.ao_radius_pixels
-        next.aoStrength = r.ao_strength
-        next.normalStrength = r.normal_strength
-        next.albedoEqualize = max(albedoEqualize, r.albedo_equalize)
-        next.assignedMetalness = r.assigned_metalness_enabled != 0 ? r.assigned_metalness : nil
-        next.learnedFormAmplitude = r.learned_form_amplitude
-        next.bakedLightRemoval = r.baked_light_removal
-        next.detailEvenness = r.detail_evenness
-        next.materialPreset = library.id
-        return next
-    }
-
-    /// Switch the material prior while keeping export, tiling and lighting-cleanup choices.
-    func applyingPreset(_ preset: MaterialPreset) -> Self {
-        var next = Self(preset: preset)
-        next.normalYDown = normalYDown
-        next.tileWrap = tileWrap
+    /// Keeps the iPhone's existing export, tiling, lighting and guide choices when changing priors.
+    private func applyingDefaults(_ defaults: MaterialLabKit.MaterialRecipe) -> Self {
+        var next = Self(preset: MaterialPreset(defaults.preset.cValue))
+        next.shared = defaults
+        next.normalYDown = self.normalYDown
+        next.tileWrap = self.tileWrap
         next.bentNormal = bentNormal
-        next.seamlessBlend = seamlessBlend
-        next.albedoEqualize = albedoEqualize
-        next.guideNormalWeight = guideNormalWeight
+        next.seamlessBlend = self.seamlessBlend
+        next.albedoEqualize = self.albedoEqualize
+        next.guideNormalWeight = self.guideNormalWeight
         next.seamlessMode = seamlessMode
         next.albedoRepair = albedoRepair
         return next
+    }
+
+    func applyingLibraryPreset(_ library: LibraryPreset) -> Self {
+        let defaults = MaterialLabKit.MaterialRecipe.library(library)
+        var next = applyingDefaults(defaults)
+        next.albedoEqualize = max(self.albedoEqualize, defaults.albedoEqualize)
+        return next
+    }
+
+    func applyingPreset(_ preset: MaterialPreset) -> Self {
+        applyingDefaults(MaterialEngine.defaultRecipe(for: MaterialLabKit.MaterialPreset(cValue: preset.cValue)))
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -191,102 +157,99 @@ struct MaterialRecipe: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(preset: try c.decode(MaterialPreset.self, forKey: .preset))
-        heightStrength = try c.decode(Float.self, forKey: .heightStrength)
-        heightPolarity = try c.decode(Int32.self, forKey: .heightPolarity)
-        roughnessBase = try c.decode(Float.self, forKey: .roughnessBase)
-        roughnessVariation = try c.decode(Float.self, forKey: .roughnessVariation)
-        aoRadiusPixels = try c.decode(Float.self, forKey: .aoRadiusPixels)
-        tileWrap = try c.decode(Bool.self, forKey: .tileWrap)
+        self.heightStrength = try c.decode(Float.self, forKey: .heightStrength)
+        self.heightPolarity = try c.decode(Int32.self, forKey: .heightPolarity)
+        self.roughnessBase = try c.decode(Float.self, forKey: .roughnessBase)
+        self.roughnessVariation = try c.decode(Float.self, forKey: .roughnessVariation)
+        self.aoRadiusPixels = try c.decode(Float.self, forKey: .aoRadiusPixels)
+        self.tileWrap = try c.decode(Bool.self, forKey: .tileWrap)
         assignedMetalness = try c.decodeIfPresent(Float.self, forKey: .assignedMetalness)
         bentNormal = try c.decode(Bool.self, forKey: .bentNormal)
         // Recipes saved before 1.1.0 lack these; the defaults reproduce the 1.0.0 response.
-        normalStrength = try c.decodeIfPresent(Float.self, forKey: .normalStrength) ?? normalStrength
-        normalYDown = try c.decodeIfPresent(Bool.self, forKey: .normalYDown) ?? normalYDown
-        aoStrength = try c.decodeIfPresent(Float.self, forKey: .aoStrength) ?? aoStrength
-        albedoEqualize = try c.decodeIfPresent(Float.self, forKey: .albedoEqualize) ?? albedoEqualize
-        seamlessBlend = try c.decodeIfPresent(Float.self, forKey: .seamlessBlend) ?? seamlessBlend
-        guideNormalWeight = try c.decodeIfPresent(Float.self, forKey: .guideNormalWeight) ?? 0
+        self.normalStrength = try c.decodeIfPresent(Float.self, forKey: .normalStrength) ?? self.normalStrength
+        self.normalYDown = try c.decodeIfPresent(Bool.self, forKey: .normalYDown) ?? self.normalYDown
+        self.aoStrength = try c.decodeIfPresent(Float.self, forKey: .aoStrength) ?? self.aoStrength
+        self.albedoEqualize = try c.decodeIfPresent(Float.self, forKey: .albedoEqualize) ?? self.albedoEqualize
+        self.seamlessBlend = try c.decodeIfPresent(Float.self, forKey: .seamlessBlend) ?? self.seamlessBlend
+        self.guideNormalWeight = try c.decodeIfPresent(Float.self, forKey: .guideNormalWeight) ?? 0
         // Recipes saved before the seam cut existed used the histogram blend.
         seamlessMode = try c.decodeIfPresent(SeamlessMode.self, forKey: .seamlessMode) ?? .blend
         albedoRepair = try c.decodeIfPresent(AlbedoRepair.self, forKey: .albedoRepair) ?? .off
-        materialPreset = LibraryPreset.named(try c.decodeIfPresent(String.self, forKey: .materialPreset))?.id
+        self.materialPreset = LibraryPreset.named(try c.decodeIfPresent(String.self, forKey: .materialPreset))?.id
         depthGeometry = try c.decodeIfPresent(Bool.self, forKey: .depthGeometry) ?? false
         // Recipes saved before core 1.5.0 keep the prior's defaults.
         func bounded(_ key: CodingKeys, _ current: Float, _ range: ClosedRange<Float>) throws -> Float {
             guard let value = try c.decodeIfPresent(Float.self, forKey: key), value.isFinite else { return current }
             return value.clamped(to: range)
         }
-        tileMetres = try bounded(.tileMetres, tileMetres, Self.tileMetresRange)
-        learnedFormAmplitude = try bounded(.learnedFormAmplitude, learnedFormAmplitude, Self.learnedFormAmplitudeRange)
-        bakedLightRemoval = try bounded(.bakedLightRemoval, bakedLightRemoval, Self.bakedLightRemovalRange)
-        detailEvenness = try bounded(.detailEvenness, detailEvenness, Self.detailEvennessRange)
-        midReliefShare = try bounded(.midReliefShare, midReliefShare, Self.midReliefShareRange)
-        roughnessAlbedoLimit = try bounded(.roughnessAlbedoLimit, roughnessAlbedoLimit, 0...1)
-        substrateRelief = try bounded(.substrateRelief, substrateRelief, 0...1)
+        self.tileMetres = try bounded(.tileMetres, self.tileMetres, Self.tileMetresRange)
+        self.learnedFormAmplitude = try bounded(.learnedFormAmplitude, self.learnedFormAmplitude, Self.learnedFormAmplitudeRange)
+        self.bakedLightRemoval = try bounded(.bakedLightRemoval, self.bakedLightRemoval, Self.bakedLightRemovalRange)
+        self.detailEvenness = try bounded(.detailEvenness, self.detailEvenness, Self.detailEvennessRange)
+        self.midReliefShare = try bounded(.midReliefShare, self.midReliefShare, Self.midReliefShareRange)
+        self.roughnessAlbedoLimit = try bounded(.roughnessAlbedoLimit, self.roughnessAlbedoLimit, 0...1)
+        self.substrateRelief = try bounded(.substrateRelief, self.substrateRelief, 0...1)
         nativeDetail = try bounded(.nativeDetail, 0, 0...1)
     }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(preset, forKey: .preset)
-        try c.encode(heightStrength, forKey: .heightStrength)
-        try c.encode(heightPolarity, forKey: .heightPolarity)
-        try c.encode(roughnessBase, forKey: .roughnessBase)
-        try c.encode(roughnessVariation, forKey: .roughnessVariation)
-        try c.encode(aoRadiusPixels, forKey: .aoRadiusPixels)
-        try c.encode(tileWrap, forKey: .tileWrap)
+        try c.encode(self.heightStrength, forKey: .heightStrength)
+        try c.encode(self.heightPolarity, forKey: .heightPolarity)
+        try c.encode(self.roughnessBase, forKey: .roughnessBase)
+        try c.encode(self.roughnessVariation, forKey: .roughnessVariation)
+        try c.encode(self.aoRadiusPixels, forKey: .aoRadiusPixels)
+        try c.encode(self.tileWrap, forKey: .tileWrap)
         try c.encodeIfPresent(assignedMetalness, forKey: .assignedMetalness)
         try c.encode(bentNormal, forKey: .bentNormal)
-        try c.encode(normalStrength, forKey: .normalStrength)
-        try c.encode(normalYDown, forKey: .normalYDown)
-        try c.encode(aoStrength, forKey: .aoStrength)
-        try c.encode(albedoEqualize, forKey: .albedoEqualize)
-        try c.encode(seamlessBlend, forKey: .seamlessBlend)
-        try c.encode(guideNormalWeight, forKey: .guideNormalWeight)
+        try c.encode(self.normalStrength, forKey: .normalStrength)
+        try c.encode(self.normalYDown, forKey: .normalYDown)
+        try c.encode(self.aoStrength, forKey: .aoStrength)
+        try c.encode(self.albedoEqualize, forKey: .albedoEqualize)
+        try c.encode(self.seamlessBlend, forKey: .seamlessBlend)
+        try c.encode(self.guideNormalWeight, forKey: .guideNormalWeight)
         try c.encode(seamlessMode, forKey: .seamlessMode)
         try c.encode(albedoRepair, forKey: .albedoRepair)
-        try c.encodeIfPresent(materialPreset, forKey: .materialPreset)
+        try c.encodeIfPresent(self.materialPreset, forKey: .materialPreset)
         if depthGeometry { try c.encode(depthGeometry, forKey: .depthGeometry) }
-        try c.encode(tileMetres, forKey: .tileMetres)
-        try c.encode(learnedFormAmplitude, forKey: .learnedFormAmplitude)
-        try c.encode(bakedLightRemoval, forKey: .bakedLightRemoval)
-        try c.encode(detailEvenness, forKey: .detailEvenness)
-        try c.encode(midReliefShare, forKey: .midReliefShare)
-        try c.encode(roughnessAlbedoLimit, forKey: .roughnessAlbedoLimit)
-        try c.encode(substrateRelief, forKey: .substrateRelief)
+        try c.encode(self.tileMetres, forKey: .tileMetres)
+        try c.encode(self.learnedFormAmplitude, forKey: .learnedFormAmplitude)
+        try c.encode(self.bakedLightRemoval, forKey: .bakedLightRemoval)
+        try c.encode(self.detailEvenness, forKey: .detailEvenness)
+        try c.encode(self.midReliefShare, forKey: .midReliefShare)
+        try c.encode(self.roughnessAlbedoLimit, forKey: .roughnessAlbedoLimit)
+        try c.encode(self.substrateRelief, forKey: .substrateRelief)
         if nativeDetail > 0 { try c.encode(nativeDetail, forKey: .nativeDetail) }
     }
 
     var cValue: PBRLabRecipe {
-        var value = PBRLabDefaultRecipe(preset.cValue)
-        value.height_strength = heightStrength.clamped(to: Self.heightStrengthRange)
-        value.height_polarity = heightPolarity < 0 ? -1 : 1
-        value.roughness_base = roughnessBase.clamped(to: 0...1)
-        value.roughness_variation = roughnessVariation.clamped(to: Self.roughnessVariationRange)
-        value.ao_radius_pixels = aoRadiusPixels.clamped(to: Self.aoRadiusRange)
-        value.tile_wrap = tileWrap ? 1 : 0
-        value.assigned_metalness_enabled = assignedMetalness == nil ? 0 : 1
-        value.assigned_metalness = (assignedMetalness ?? 0).clamped(to: 0...1)
-        value.bent_normal_enabled = bentNormal ? 1 : 0
-        value.normal_strength = normalStrength.clamped(to: Self.normalStrengthRange)
-        value.normal_y_down = normalYDown ? 1 : 0
-        value.ao_strength = aoStrength.clamped(to: Self.aoStrengthRange)
-        value.albedo_equalize = albedoEqualize.clamped(to: Self.albedoEqualizeRange)
-        value.seamless_blend = seamlessBlend.clamped(to: Self.seamlessBlendRange)
-        value.seamless_mode = seamlessMode.cValue
-        value.albedo_repair = albedoRepair.cValue
-        value.tile_metres = tileMetres.clamped(to: Self.tileMetresRange)
-        value.learned_form_amplitude = learnedFormAmplitude.clamped(to: Self.learnedFormAmplitudeRange)
-        value.baked_light_removal = bakedLightRemoval.clamped(to: Self.bakedLightRemovalRange)
-        value.detail_evenness = detailEvenness.clamped(to: Self.detailEvennessRange)
-        value.mid_relief_share = midReliefShare.clamped(to: Self.midReliefShareRange)
-        value.roughness_albedo_limit = roughnessAlbedoLimit.clamped(to: 0...1)
-        value.substrate_relief = substrateRelief.clamped(to: 0...1)
-        value.native_detail = nativeDetail.clamped(to: 0...1)
-        if albedoRepair != .off { value.tile_wrap = 1 }
-        // MaterialProcessor zeroes this when no guide normals accompany the derivation.
-        value.guide_normal_weight = guideNormalWeight.clamped(to: 0...1)
-        return value
+        nativeRecipe(size: 0, nativeDetail: nativeDetail, hasGuide: true)
+    }
+
+    func nativeRecipe(size: Int, nativeDetail: Float, hasGuide: Bool, repaired: Bool = false) -> PBRLabRecipe {
+        var recipe = shared
+        // Captures and saved presets retain the iPhone's historic input bounds.
+        recipe.heightStrength = self.heightStrength.clamped(to: Self.heightStrengthRange)
+        recipe.heightPolarity = self.heightPolarity < 0 ? -1 : 1
+        recipe.roughnessBase = self.roughnessBase.clamped(to: 0...1)
+        recipe.roughnessVariation = self.roughnessVariation.clamped(to: Self.roughnessVariationRange)
+        recipe.aoRadiusPixels = self.aoRadiusPixels.clamped(to: Self.aoRadiusRange)
+        recipe.assignedMetalness = (assignedMetalness ?? 0).clamped(to: 0...1)
+        recipe.normalStrength = self.normalStrength.clamped(to: Self.normalStrengthRange)
+        recipe.aoStrength = self.aoStrength.clamped(to: Self.aoStrengthRange)
+        recipe.albedoEqualize = self.albedoEqualize.clamped(to: Self.albedoEqualizeRange)
+        recipe.seamlessBlend = self.seamlessBlend.clamped(to: Self.seamlessBlendRange)
+        recipe.tileMetres = self.tileMetres.clamped(to: Self.tileMetresRange)
+        recipe.learnedFormAmplitude = self.learnedFormAmplitude.clamped(to: Self.learnedFormAmplitudeRange)
+        recipe.bakedLightRemoval = self.bakedLightRemoval.clamped(to: Self.bakedLightRemovalRange)
+        recipe.detailEvenness = self.detailEvenness.clamped(to: Self.detailEvennessRange)
+        recipe.midReliefShare = self.midReliefShare.clamped(to: Self.midReliefShareRange)
+        recipe.roughnessAlbedoLimit = self.roughnessAlbedoLimit.clamped(to: 0...1)
+        recipe.substrateRelief = self.substrateRelief.clamped(to: 0...1)
+        recipe.nativeDetail = nativeDetail.clamped(to: 0...1)
+        recipe.guideNormalWeight = self.guideNormalWeight.clamped(to: 0...1)
+        return MaterialEngine.nativeRecipe(for: recipe, size: size, hasGuide: hasGuide, repaired: repaired)
     }
 }
 
@@ -618,20 +581,14 @@ enum MaterialProcessor {
         }
         if control?.isCancelled == true { throw CaptureError.cancelled }
         let authoredPixels = try authored.decoded(size: resolution)
-        var cRecipe = recipe.cValue
-        if guideNormals == nil { cRecipe.guide_normal_weight = 0 }
         let nativeDetail = Self.nativeDetail(resolution: resolution, preview: preview)
-        cRecipe.native_detail = nativeDetail
+        var cRecipe = recipe.nativeRecipe(size: resolution, nativeDetail: nativeDetail,
+                                          hasGuide: guideNormals != nil, repaired: repair != nil)
         var measuredTileMetres: Float?
         if recipe.tileMetres <= 0, let measurement {
-            measuredTileMetres = min(64, max(0.01, measurement.widthMetres))
-            cRecipe.tile_metres = measuredTileMetres!
-        }
-        if repair != nil {
-            cRecipe.albedo_equalize = 0
-            cRecipe.seamless_blend = 0
-            cRecipe.albedo_repair = 0
-            cRecipe.tile_wrap = 1
+            let tileMetres = min(64, max(0.01, measurement.widthMetres))
+            measuredTileMetres = tileMetres
+            cRecipe.tile_metres = tileMetres
         }
         var maps: [MaterialMapKind: DerivedMap] = [:]
         var seam = SeamDiagnostics(heightValueDelta: 0, heightGradientDelta: 0, albedoValueDelta: 0)
@@ -760,7 +717,7 @@ enum MaterialProcessor {
     /// PBRLabConditionAlbedo: delighting plus the requested albedo repair.
     private static func conditionAlbedo(_ rgba: [UInt8], size: Int, recipe: MaterialRecipe) throws
         -> ([UInt8], AlbedoRepairResult) {
-        var cRecipe = recipe.cValue
+        var cRecipe = recipe.nativeRecipe(size: size, nativeDetail: recipe.nativeDetail, hasGuide: false)
         cRecipe.tile_wrap = 1
         var output = [UInt8](repeating: 0, count: rgba.count)
         var info = PBRLabAlbedoRepairInfo()

@@ -3,6 +3,7 @@ import struct MaterialLabKit.LibraryPreset
 import enum MaterialLabKit.ExportTargetPreference
 import MaterialLabCore
 import ImageIO
+import CryptoKit
 import UniformTypeIdentifiers
 import AppIntents
 import AVFoundation
@@ -18,6 +19,34 @@ final class MaterialCaptureTests: XCTestCase {
             XCTAssertEqual(recipe.bakedLightRemoval, preset.recipe.baked_light_removal)
             XCTAssertEqual(recipe.learnedFormAmplitude, preset.recipe.learned_form_amplitude)
         }
+    }
+
+    func testRefactorKeepsDerivationBytes() throws {
+        let image = syntheticBricks(size: 256)
+        var recipe = MaterialRecipe(preset: .stone).applyingLibraryPreset(try XCTUnwrap(LibraryPreset.named("bare-sheet-metal")))
+        recipe.bentNormal = true
+        recipe.normalYDown = true
+        let material = try MaterialProcessor.derive(image: image, quad: .centeredSquare(for: image.size),
+                                                    resolution: 256, recipe: recipe)
+        let hashes = try Dictionary(uniqueKeysWithValues: material.maps.map { kind, map in
+            let pixels = try XCTUnwrap(map.previewImage.dataProvider?.data) as Data
+            let digest = SHA256.hash(data: pixels).map { String(format: "%02x", $0) }.joined()
+            return (kind.exportedName, digest)
+        })
+        // Raw map bytes recorded on the iPhone 17 Pro simulator before sharing the Kit recipe.
+        XCTAssertEqual(hashes, [
+            "albedo": "9b19457328b7716fe414462d3877d59586e4b7bb53654a3374bd22431f11a705",
+            "ao": "f3110c2aa1eba3e25d6e53474f9a4369945048d947b075496c54744877bc5dc6",
+            "bent_normal": "ee9f765fe099d70839fb182aabb08c937a8adc5e0478fb070575bbf91836f237",
+            "cavity": "a3ef7959a13e12fdaa987e1d6e4e75f72dad4eb6e7f0e9f06c553d5bdf3fba64",
+            "convexity": "d2f1f0a04f981e7f47be176e7e731ed352fbdb8599729f65123191aa195d1f0b",
+            "edge": "5c8af01d6ecae2ca0f34117e94bbffddb166c990fe37b8eb6f93a4af8f6cbb8e",
+            "height": "e9f22896f510865bf55314bf64752ec847ddfb9af4eaf044c6bd59a433753e61",
+            "normal": "27709c07be2f96eee4bc7ea992d5f11e71c978c688b54696d2e1b4ee570b4a7b",
+            "orm": "b6fce1af463a410e601549fd438d1ce366e0204a6612a3b3fb5005784138eca3",
+            "roughness": "b4fa3b8b92d5e6940ef2e1e2eafeeb0bbfbb19bb6f0bc78bf166737c722947a8",
+            "slope": "ff1bb4949d5a3e449376a0c08de0b6c0416b6067c1ceb829abceef43bb173752",
+        ])
     }
 
     func testFlatPaintedPatternDoesNotInventGeometry() throws {

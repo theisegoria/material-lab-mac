@@ -152,6 +152,50 @@ public enum MaterialEngine {
         return recipe
     }
 
+    /// Bridges a recipe to the C ABI. Guide pixels and platform-specific capture metadata are supplied by hosts.
+    public static func nativeRecipe(for recipe: MaterialRecipe, size: Int, hasGuide: Bool,
+                                    repaired: Bool = false) -> PBRLabRecipe {
+        var nativeRecipe = PBRLabDefaultRecipe(recipe.preset.cValue)
+        nativeRecipe.height_strength = recipe.heightStrength
+        nativeRecipe.height_polarity = recipe.heightPolarity
+        nativeRecipe.roughness_base = recipe.roughnessBase
+        nativeRecipe.roughness_variation = recipe.roughnessVariation
+        nativeRecipe.ao_radius_pixels = recipe.aoRadiusPixels
+        nativeRecipe.tile_wrap = recipe.tileWrap ? 1 : 0
+        nativeRecipe.assigned_metalness_enabled = recipe.assignedMetalnessEnabled ? 1 : 0
+        nativeRecipe.assigned_metalness = recipe.assignedMetalness
+        nativeRecipe.bent_normal_enabled = recipe.bentNormalEnabled ? 1 : 0
+        nativeRecipe.normal_strength = recipe.normalStrength
+        nativeRecipe.normal_y_down = recipe.normalYDown ? 1 : 0
+        nativeRecipe.ao_strength = recipe.aoStrength
+        nativeRecipe.albedo_equalize = recipe.albedoEqualize
+        nativeRecipe.seamless_blend = recipe.seamlessBlend
+        nativeRecipe.seamless_mode = recipe.seamlessMode.cValue
+        nativeRecipe.guide_normal_weight = hasGuide ? recipe.guideNormalWeight : 0
+        nativeRecipe.tile_metres = recipe.tileMetres
+        nativeRecipe.learned_form_amplitude = min(2, max(0, recipe.learnedFormAmplitude))
+        nativeRecipe.baked_light_removal = min(1, max(0, recipe.bakedLightRemoval))
+        nativeRecipe.detail_evenness = min(1, max(0, recipe.detailEvenness))
+        nativeRecipe.mid_relief_share = recipe.midReliefShare
+        nativeRecipe.roughness_albedo_limit = recipe.roughnessAlbedoLimit
+        nativeRecipe.substrate_relief = recipe.substrateRelief
+        // Resolved for this derivation's size, so exports (and the hand-off to other apps) get automatic native
+        // detail at 4096 and 8192 while the 1024 live preview is unchanged.
+        nativeRecipe.native_detail = recipe.nativeDetail(atSize: size)
+        if recipe.albedoRepair != .off {
+            nativeRecipe.albedo_repair = recipe.albedoRepair.cValue
+            nativeRecipe.tile_wrap = 1
+        }
+        if repaired {
+            // The pixels are already conditioned; a repaired albedo always tiles.
+            nativeRecipe.albedo_equalize = 0
+            nativeRecipe.seamless_blend = 0
+            nativeRecipe.albedo_repair = 0
+            nativeRecipe.tile_wrap = 1
+        }
+        return nativeRecipe
+    }
+
     /// `learnedCoarse` derives with a quick single-tile learned field unless the full one is already cached
     /// (the store then refines in the background); exports always use the full field.
     /// Derives every map of `source` at `size` x `size` (512...8192). Runs synchronously on the calling thread; use
@@ -282,40 +326,7 @@ public enum MaterialEngine {
         }
         guard control.shouldContinue else { throw MaterialEngineError.cancelled }
 
-        var nativeRecipe = PBRLabDefaultRecipe(recipe.preset.cValue)
-        nativeRecipe.height_strength = recipe.heightStrength
-        nativeRecipe.height_polarity = recipe.heightPolarity
-        nativeRecipe.roughness_base = recipe.roughnessBase
-        nativeRecipe.roughness_variation = recipe.roughnessVariation
-        nativeRecipe.ao_radius_pixels = recipe.aoRadiusPixels
-        nativeRecipe.tile_wrap = recipe.tileWrap ? 1 : 0
-        nativeRecipe.assigned_metalness_enabled = recipe.assignedMetalnessEnabled ? 1 : 0
-        nativeRecipe.assigned_metalness = recipe.assignedMetalness
-        nativeRecipe.bent_normal_enabled = recipe.bentNormalEnabled ? 1 : 0
-        nativeRecipe.normal_strength = recipe.normalStrength
-        nativeRecipe.normal_y_down = recipe.normalYDown ? 1 : 0
-        nativeRecipe.ao_strength = recipe.aoStrength
-        nativeRecipe.albedo_equalize = recipe.albedoEqualize
-        nativeRecipe.seamless_blend = recipe.seamlessBlend
-        nativeRecipe.seamless_mode = recipe.seamlessMode.cValue
-        nativeRecipe.guide_normal_weight = guide == nil ? 0 : recipe.guideNormalWeight
-        nativeRecipe.tile_metres = recipe.tileMetres
-        nativeRecipe.learned_form_amplitude = min(2, max(0, recipe.learnedFormAmplitude))
-        nativeRecipe.baked_light_removal = min(1, max(0, recipe.bakedLightRemoval))
-        nativeRecipe.detail_evenness = min(1, max(0, recipe.detailEvenness))
-        nativeRecipe.mid_relief_share = recipe.midReliefShare
-        nativeRecipe.roughness_albedo_limit = recipe.roughnessAlbedoLimit
-        nativeRecipe.substrate_relief = recipe.substrateRelief
-        // Resolved for this derivation's size, so exports (and the hand-off to other apps) get automatic native
-        // detail at 4096 and 8192 while the 1024 live preview is unchanged.
-        nativeRecipe.native_detail = recipe.nativeDetail(atSize: targetSize)
-        if repair != nil {
-            // The pixels are already conditioned; a repaired albedo always tiles.
-            nativeRecipe.albedo_equalize = 0
-            nativeRecipe.seamless_blend = 0
-            nativeRecipe.albedo_repair = 0
-            nativeRecipe.tile_wrap = 1
-        }
+        var nativeRecipe = Self.nativeRecipe(for: recipe, size: targetSize, hasGuide: guide != nil, repaired: repair != nil)
         var error = [CChar](repeating: 0, count: 1024)
 
         let maskBytes = relief ?? Data()
