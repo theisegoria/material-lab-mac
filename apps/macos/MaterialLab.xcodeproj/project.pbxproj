@@ -11,6 +11,7 @@
 		1B7AE3C5867CD8F2885DCD35 /* WatchFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94A2E6E7BD1BBD977F5DF6C /* WatchFolder.swift */; };
 		1F2AA18C6653842BCE01AA55 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3BAEA2F90BDD94770BFDA3E /* ContentView.swift */; };
 		21ABA37C8CF69CF3E5EBC6D7 /* ScreenshotTour.swift in Sources */ = {isa = PBXBuildFile; fileRef = A59E9FD366566E306E61AA0C /* ScreenshotTour.swift */; };
+		24069D6E790F0FDC168064DF /* MaterialLabTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68A3DB51997E8776D57F55D4 /* MaterialLabTests.swift */; };
 		243442F8511827B762227979 /* MaterialLabStore+Compose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E912BFEE3D8D49DF632DFD7 /* MaterialLabStore+Compose.swift */; };
 		273598DAAD2F385A9180F2F2 /* MaterialLabSounds in Frameworks */ = {isa = PBXBuildFile; productRef = 48562FEA447E8DF24B2806CA /* MaterialLabSounds */; };
 		28F95681C42B7D2918D06505 /* BatchQueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ECA09FDF7A177A77FBB2D1E /* BatchQueueView.swift */; };
@@ -51,6 +52,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		C3F1F5095D3321A980CA30BD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 80ED4ED55B270A27361A1E72 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 41E7F90348517CD96410C9C4;
+			remoteInfo = MaterialLab;
+		};
 		D6B9AEC23E60B4EB1CEE11AF /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 80ED4ED55B270A27361A1E72 /* Project object */;
@@ -100,11 +108,13 @@
 		3B296C9141D20490EB2AF193 /* LibraryHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryHomeView.swift; sourceTree = "<group>"; };
 		4B92E2B1BA263E3A13DDA417 /* SourceSidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceSidebar.swift; sourceTree = "<group>"; };
 		4F4A89CAB798A1A1EDBB6458 /* SnapshotHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotHarness.swift; sourceTree = "<group>"; };
+		5FFBFD6C83D78DBBFB6D35F7 /* MaterialLabTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MaterialLabTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		60071830D2C9454E7CF9A4B6 /* ExportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportSheet.swift; sourceTree = "<group>"; };
 		624746825B3FECEFAC38539B /* MaterialIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialIntents.swift; sourceTree = "<group>"; };
 		632B4C8743ED45A85D993F51 /* MaterialLabStore+Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MaterialLabStore+Library.swift"; sourceTree = "<group>"; };
 		63B8B7DAC2C1056306D20198 /* MaterialLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialLibrary.swift; sourceTree = "<group>"; };
 		6758FAD6D3C2154DF25800D3 /* ThumbnailProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailProvider.swift; sourceTree = "<group>"; };
+		68A3DB51997E8776D57F55D4 /* MaterialLabTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialLabTests.swift; sourceTree = "<group>"; };
 		8357FE5B9B0ED58DB471CA1D /* LocalLinkService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalLinkService.swift; sourceTree = "<group>"; };
 		84A592B49E87949F8BA5097B /* CameraInboxView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraInboxView.swift; sourceTree = "<group>"; };
 		8914AED0E6392A1D904E7BC4 /* LibraryMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryMetadata.swift; sourceTree = "<group>"; };
@@ -185,6 +195,7 @@
 			isa = PBXGroup;
 			children = (
 				367C9D0A8E3D1FD3F888F627 /* MaterialLab.app */,
+				5FFBFD6C83D78DBBFB6D35F7 /* MaterialLabTests.xctest */,
 				3549B9661DF3E8CA564F01B2 /* MaterialLabUITests.xctest */,
 				D89B498975A3DB7C5AC96C9A /* QuickLookThumbnail.appex */,
 			);
@@ -233,6 +244,14 @@
 			path = Resources;
 			sourceTree = "<group>";
 		};
+		C3981B96A51B4D4D0C113997 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				68A3DB51997E8776D57F55D4 /* MaterialLabTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
 		D68F7190CDCF78552AFA5A22 = {
 			isa = PBXGroup;
 			children = (
@@ -244,6 +263,7 @@
 				162E96B1A07125DA55BBD8C0 /* Services */,
 				3D60F9F11DBDC8CD85491876 /* Shared */,
 				8043E6230BD98C03933EA64E /* Stores */,
+				C3981B96A51B4D4D0C113997 /* Tests */,
 				29769C03F8DF9ECCBDCDE0E1 /* UITests */,
 				F15AF3F3A9B0D4D51227FE5F /* Views */,
 				52031A88D514B92925CF35A8 /* Products */,
@@ -300,6 +320,24 @@
 			productReference = D89B498975A3DB7C5AC96C9A /* QuickLookThumbnail.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		02D72520F55925ACD73554CA /* MaterialLabTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1FBDB09C05FF6D3E1A0B97B9 /* Build configuration list for PBXNativeTarget "MaterialLabTests" */;
+			buildPhases = (
+				210914673EC2CA56B594DDB1 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				9186F0BB9D7275182C7234B2 /* PBXTargetDependency */,
+			);
+			name = MaterialLabTests;
+			packageProductDependencies = (
+			);
+			productName = MaterialLabTests;
+			productReference = 5FFBFD6C83D78DBBFB6D35F7 /* MaterialLabTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		06F4EB058F8F36BD24BCC7DE /* MaterialLabUITests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A9575BBD7161EA7E3717BC2C /* Build configuration list for PBXNativeTarget "MaterialLabUITests" */;
@@ -354,6 +392,9 @@
 					01C9E5B674533C0E245C4E69 = {
 						DevelopmentTeam = "";
 					};
+					02D72520F55925ACD73554CA = {
+						DevelopmentTeam = "";
+					};
 					06F4EB058F8F36BD24BCC7DE = {
 						DevelopmentTeam = "";
 						TestTargetID = 41E7F90348517CD96410C9C4;
@@ -381,6 +422,7 @@
 			projectRoot = "";
 			targets = (
 				41E7F90348517CD96410C9C4 /* MaterialLab */,
+				02D72520F55925ACD73554CA /* MaterialLabTests */,
 				06F4EB058F8F36BD24BCC7DE /* MaterialLabUITests */,
 				01C9E5B674533C0E245C4E69 /* QuickLookThumbnail */,
 			);
@@ -423,6 +465,14 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		210914673EC2CA56B594DDB1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				24069D6E790F0FDC168064DF /* MaterialLabTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		2CD106B7080EEDAC8B27C94D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -487,6 +537,11 @@
 			target = 41E7F90348517CD96410C9C4 /* MaterialLab */;
 			targetProxy = DD87FEAE0DB159BD179ABCB5 /* PBXContainerItemProxy */;
 		};
+		9186F0BB9D7275182C7234B2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 41E7F90348517CD96410C9C4 /* MaterialLab */;
+			targetProxy = C3F1F5095D3321A980CA30BD /* PBXContainerItemProxy */;
+		};
 		BFDD54DB2BF4A20D5F42508B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 01C9E5B674533C0E245C4E69 /* QuickLookThumbnail */;
@@ -513,6 +568,24 @@
 				SKIP_INSTALL = YES;
 			};
 			name = Release;
+		};
+		15F2A2D28E223F318688D281 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.materiallab.desktop.tests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MaterialLab.app/Contents/MacOS/MaterialLab";
+			};
+			name = Debug;
 		};
 		3EDFA01EE9529487696C70DA /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -644,6 +717,24 @@
 			};
 			name = Release;
 		};
+		47188FF751A39919D4A2795E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.materiallab.desktop.tests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MaterialLab.app/Contents/MacOS/MaterialLab";
+			};
+			name = Release;
+		};
 		48A28E9DF98D7FA3887E6FC5 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -743,6 +834,15 @@
 			buildConfigurations = (
 				E000B5A411394C6D4FE199F2 /* Debug */,
 				05864F9D52B1014B2115BF89 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		1FBDB09C05FF6D3E1A0B97B9 /* Build configuration list for PBXNativeTarget "MaterialLabTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				15F2A2D28E223F318688D281 /* Debug */,
+				47188FF751A39919D4A2795E /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

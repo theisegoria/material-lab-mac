@@ -324,7 +324,7 @@ final class MaterialLabStore {
 
     // MARK: - Recipe
 
-    private func setRecipeSilently(_ value: MaterialRecipe) {
+    func setRecipeSilently(_ value: MaterialRecipe) {
         suppressRecipeObserver = true
         recipe = value
         suppressRecipeObserver = false
@@ -629,13 +629,11 @@ final class MaterialLabStore {
             return
         }
         guard let destination = chooseDestination() else { return }
-        exportSelected(to: destination)
+        exportSelected(to: destination, size: exportSize, targets: ExportTarget.named(exportTargets))
     }
 
-    func exportSelected(to destination: URL) {
+    func exportSelected(to destination: URL, size: Int, targets: [ExportTarget]) {
         guard exportBlocker == nil, let derived = currentMaterial else { return }
-        let targets = ExportTarget.named(exportTargets)
-        let size = exportSize
         status = size != derived.working.size
             ? "Deriving at \(size) × \(size) for export…"
             : targets.isEmpty ? "Exporting validated PNG maps and manifest…"
