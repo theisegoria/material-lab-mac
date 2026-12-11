@@ -39,7 +39,7 @@ final class MaterialCaptureTests: XCTestCase {
         XCTAssertEqual(derived.algorithmVersion, String(cString: PBRLabVersion()))
     }
 
-    func testBundleHashesCanonicalAlbedoAndDeclaresOriginalMime() throws {
+    func testCaptureSourceHashMatchesCarriedBytes() throws {
         let image = checkerboard(size: 256)
         let original = try XCTUnwrap(image.pngData())
         let source = try SourceImage(origin: .files, data: original)
@@ -53,7 +53,10 @@ final class MaterialCaptureTests: XCTestCase {
         let bundle = try JSONDecoder().decode(MaterialBundle.self, from: encoded)
         XCTAssertEqual(bundle.schemaVersion, 1)
         XCTAssertEqual(bundle.algorithmVersion, String(cString: PBRLabVersion()))
-        XCTAssertEqual(bundle.sourceSHA256, MaterialBundle.sha256(derived.sourcePNG))
+        let carriedSource = try XCTUnwrap(Data(base64Encoded: bundle.sourceBase64))
+        XCTAssertEqual(carriedSource, derived.sourcePNG)
+        XCTAssertEqual(bundle.sourceSHA256, MaterialBundle.sha256(carriedSource))
+        XCTAssertEqual(carriedSource, derived.maps[.albedo]?.png, "Unguided, unconditioned captures keep their source bytes")
         XCTAssertEqual(bundle.capture.originalMime, "image/png")
         let embedded = try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(bundle.capture.originalBase64)))
         XCTAssertEqual(bundle.capture.originalSHA256, MaterialBundle.sha256(embedded))
@@ -530,6 +533,42 @@ final class MaterialCaptureTests: XCTestCase {
     private func decodedNormals(_ result: DepthGuide.Result) -> [SIMD3<Float>] {
         stride(from: 0, to: result.rgba8.count, by: 4).map {
             SIMD3(Float(result.rgba8[$0]) / 127.5 - 1, Float(result.rgba8[$0 + 1]) / 127.5 - 1, Float(result.rgba8[$0 + 2]) / 127.5 - 1)
+        }
+    }
+
+    func testCaptureSourceIsNeverDeLit() throws {
+        let size = 256
+        let dimensions = CGSize(width: size, height: size)
+        let quad = PerspectiveQuad.centeredSquare(for: dimensions)
+        let depth = syntheticDepth { x, y in
+            0.5 - 0.019 * sinf(x / 7) * cosf(y / 9)
+        }
+        let normals = decodedNormals(try XCTUnwrap(DepthGuide.normals(depth, quad: quad, size: size)))
+        let light = simd_normalize(SIMD3<Float>(-0.5, 0.5, 0.7))
+        var pixels = [UInt8](repeating: 255, count: size * size * 4)
+        for (index, normal) in normals.enumerated() {
+            let linear = 0.4 * max(0.05, simd_dot(light, normal))
+            let value = UInt8((255 * (1.055 * powf(linear, 1 / 2.4) - 0.055)).rounded())
+            for channel in 0..<3 { pixels[index * 4 + channel] = value }
+        }
+        let photo = try XCTUnwrap(CGImage(
+            width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size * 4,
+            space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+            provider: try XCTUnwrap(CGDataProvider(data: Data(pixels) as CFData)),
+            decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        ))
+        for equalize: Float in [0, 0.5] {
+            var recipe = MaterialRecipe(preset: .stone)
+            recipe.albedoEqualize = equalize
+            recipe.guideNormalWeight = 1
+            recipe.depthGeometry = true
+            let material = try MaterialProcessor.derive(image: photo, quad: quad, resolution: size,
+                                                        recipe: recipe, depth: depth)
+            XCTAssertTrue(material.measuredGuide)
+            XCTAssertGreaterThan(try XCTUnwrap(material.relief).bakedLightingRemoved, 0)
+            XCTAssertEqual(material.sourcePNG, try MaterialProcessor.pngData(material.correctedSource))
+            XCTAssertNotEqual(material.sourcePNG, material.maps[.albedo]?.png)
         }
     }
 

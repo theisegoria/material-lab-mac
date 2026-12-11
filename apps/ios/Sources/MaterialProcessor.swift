@@ -729,7 +729,8 @@ enum MaterialProcessor {
         }
         // The capture's canonical source is the unconditioned corrected crop: a receiver re-derives with the same
         // recipe, so shipping a delit, blended or repaired albedo as the source would condition it twice.
-        let sourcePNG = preview || !recipe.conditionsAlbedo ? albedo.png : try pngData(corrected)
+        let albedoChanged = recipe.conditionsAlbedo || (relief?.bakedLightingRemoved ?? 0) > 0
+        let sourcePNG = preview || !albedoChanged ? albedo.png : try pngData(corrected)
         control?.report(1)
         return DerivedMaterial(maps: maps, sourcePNG: sourcePNG, correctedSource: corrected, seam: seam,
                                quality: quality, algorithmVersion: String(cString: PBRLabVersion()),
