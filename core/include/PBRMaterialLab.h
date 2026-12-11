@@ -8,7 +8,8 @@
 extern "C" {
 #endif
 
-// Version 1.6 ABI. All buffers in a PBRLabResult remain owned by the result.
+// Version 1.7 ABI. Version 1.7 appended native_detail to PBRLabRecipe, which
+// PBRLabMaterialPreset embeds by value. All buffers in a PBRLabResult remain owned by the result.
 // Derivation uses internal worker threads; the progress callback runs only on the calling thread.
 typedef enum PBRLabPreset {
     PBRLabPresetFlat = 0,

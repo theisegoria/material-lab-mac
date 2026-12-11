@@ -4,12 +4,12 @@ Standalone native macOS 27 app for deriving editable PBR map estimates from colo
 images. It links the portable C++23 core in ../../core and has no game-runtime
 dependency.
 
-Configure and build from the standalone project root:
+Install XcodeGen and build from the repository root. The script regenerates
+the Xcode project from `apps/macos/project.yml` and builds the Release scheme.
 
-    cmake -S apps/macos -B build/macos -G Ninja
-    cmake --build build/macos --target MaterialLab
+    ./scripts/build_and_run.sh mac-build
 
-Run build/macos/MaterialLab.app as an app bundle. Import images or an optional
+Run `build/macos-xcode/Build/Products/Release/MaterialLab.app` as an app bundle. Import images or an optional
 semantic catalog in the GUI. The separate camera inbox is stored under
 ~/Library/Application Support/Material Lab/Inbox. Exported .pbrmaterial folders
 contain PNG maps plus a versioned manifest; export does not admit maps to any
