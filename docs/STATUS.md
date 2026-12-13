@@ -35,7 +35,7 @@ Material Lab is a standalone, general-purpose local tool. Its C++23 derivation c
 
 ## 7 December 2026 (algorithm 1.7.0, apps 1.7.0, CLI 1.6.0)
 
-Checked again on 13 December 2026 at the pushed `main`: the core, CLI and MCP tests pass (3 of 3 CTest targets), the Kit package tests pass (42), and the Mac app builds in Release as 1.7.0 (170). The iPhone build and tests were not re-run. Release and notarization are still pending.
+Checked again on 13 December 2026 at the pushed `main`: the core, CLI and MCP tests pass (3 of 3 CTest targets), the Kit package tests pass (42), and the Mac app builds in Release as 1.7.0 (170). On 14 December the iPhone app built for the iOS 27 simulator (iPhone 17 Pro) and its 64 unit tests passed (2 pairing fixtures skipped); the UI tests were not run. Release and notarization are still pending.
 
 The 7 December source update adds native-resolution microcontrast, filename-based preset suggestions, a flat-relief hint, Derive Folder, and Mac hand-offs to Neural Texture Studio. The iPhone update adds 4K native detail, background derivation submission, and the Handoff sender. App build 170 and CLI 1.6.0 are prepared for release. Release and notarization are pending.
 

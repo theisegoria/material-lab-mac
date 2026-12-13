@@ -86,6 +86,7 @@
 		26169906969BC485E1B6991A /* RecipeEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeEditorView.swift; sourceTree = "<group>"; };
 		27E95D115F4C1655E0C72A98 /* LibraryCatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCatalogTests.swift; sourceTree = "<group>"; };
 		27EDB0F204AE74526DF06A0B /* MaterialProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialProcessor.swift; sourceTree = "<group>"; };
+		33B64781AAE414C84C2E5CE0 /* Material Lab */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Material Lab"; path = ../..; sourceTree = SOURCE_ROOT; };
 		394C796B0AA342616ED7AAFC /* FlashPairAlbedo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlashPairAlbedo.swift; sourceTree = "<group>"; };
 		3BA4705114E89C4F767F416E /* MaterialCaptureUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MaterialCaptureUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		401448B40A3EDAB84893889D /* ScreenRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRenderTests.swift; sourceTree = "<group>"; };
@@ -126,7 +127,6 @@
 		EA1C7C052AA759593FCD5189 /* MaterialBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialBundle.swift; sourceTree = "<group>"; };
 		EC12B0E010941BBABB12D03A /* MaterialLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialLink.swift; sourceTree = "<group>"; };
 		F0CCC9DCA0DDE34CD2FC5EAA /* MaterialCaptureApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialCaptureApp.swift; sourceTree = "<group>"; };
-		F5926DB2F0AD1E7120F6CFC5 /* matios */ = {isa = PBXFileReference; lastKnownFileType = folder; name = matios; path = ../..; sourceTree = SOURCE_ROOT; };
 		F7F148DAAD36AD6741A16372 /* PerspectiveCrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerspectiveCrop.swift; sourceTree = "<group>"; };
 		F88398771DD88DAAD8CA7D8F /* CaptureLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureLibrary.swift; sourceTree = "<group>"; };
 		FDEF30BB0AA2A1B31F497E54 /* LearnedNormalEstimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearnedNormalEstimator.swift; sourceTree = "<group>"; };
@@ -202,7 +202,7 @@
 		9A090C2C14B72FF431817A44 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				F5926DB2F0AD1E7120F6CFC5 /* matios */,
+				33B64781AAE414C84C2E5CE0 /* Material Lab */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
