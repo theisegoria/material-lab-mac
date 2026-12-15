@@ -2,9 +2,17 @@
 
 Material Lab is a standalone, general-purpose local tool. Its C++23 derivation core is compiled into the macOS 27 and iOS 27 apps and exposed through the Mac CLI. Materials remain estimates, and no bundle is automatically admitted into a game runtime.
 
+## Release candidate
+
+The app property lists specify **1.7.0 (170)** for macOS and iOS. The derivation core
+is **1.7.0** and the CLI has its own version, **1.6.0**. These are unreleased.
+The 15 December metadata check confirmed both property lists and the cached 13 December
+CLI. The cached MCP smoke test and small verifier tests passed. This check did not
+rebuild the apps or repeat the three-platform or 8K workloads below.
+
 ## Implemented
 
-- **Core 1.3.0.** +Y / green-up normals with a DirectX option; GTAO cosine-weighted horizon AO with per-pixel open-sky normalization and an analytic bent normal; Scharr gradients; log-luminance relief bands scaled to a per-preset rms-slope prior; all spatial scales at a 1024 reference; range-normalized 16-bit height with its depth span in the manifest; learned form fused with albedo detail by a frequency split, with the learned field orienting the detail; cue-driven roughness within a preset range; delighting; make-tileable with an aligned minimum-error seam cut (default) or a histogram-preserving blend; periodic multigrid integration when tiling; deterministic row-parallel derivation.
+- **Core 1.7.0.** +Y / green-up normals with a DirectX option; GTAO cosine-weighted horizon AO with per-pixel open-sky normalization and an analytic bent normal; Scharr gradients; log-luminance relief bands scaled to a per-preset rms-slope prior; all spatial scales at a 1024 reference; range-normalized 16-bit height with its depth span in the manifest; learned form fused with albedo detail by a frequency split, with the learned field orienting the detail; cue-driven roughness within a preset range; delighting; make-tileable with an aligned minimum-error seam cut (default) or a histogram-preserving blend; periodic multigrid integration when tiling; deterministic row-parallel derivation.
 - **Learned geometry.** MoGe-2 ViT-S normals (MIT) converted to a 518² fp16 Core ML model. The tiling contract (wrap padding and a periodic fold when tiling, two orientations per tile, per-tile affine detilt, working size up to 2072) is implemented once in the core (`PBRLabGuideTiler`). CLI (`--learned-normals`), macOS (Settings › Learned Geometry, built-in model, Learned geometry slider) and iOS. Every export records the model identity, compute units, tiling and a hash of the guide normals.
 - **CLI.** Hardened JSON handling (orderly exit 1, no aborts), symlink- and traversal-safe catalogs, a validator that rejects forged manifests, atomic in-memory PNG writing with adaptive filtering, concurrent map encoding, EXIF orientation, unpremultiplied decode, a timed-out and signal-forwarded pre-upscale child, and order-independent recipe flags.
 - **macOS app.** Native Liquid Glass design: sidebar, canvas with floating glass controls, inspector with grouped recipe sections, map strip with ⌘1–9, before/after split, 3×3 tile view with a tiling-quality card, RealityKit PBR preview, debounced live re-derivation, per-source recipes, drag and drop, Bonjour/TLS pairing with per-capture approval. Core compiled at -O3.
@@ -73,7 +81,33 @@ Each cell shows the maximum and mean absolute sample difference, in 8-bit channe
 | Edge | 0 / 0 | 0 / 0 | 0 / 0 |
 | ORM | — | — | 0 / 0 |
 
-To repeat the comparison, run the iPhone `testSnapshotParityPresetExports` test and use the `source.png` and three bundles at the logged fixture path. Run the Mac snapshot harness with `MATERIAL_LAB_SNAPSHOT_PARITY=1`, `MATERIAL_LAB_SNAPSHOT_DIR`, `MATERIAL_LAB_SNAPSHOT_SOURCE`, and `MATERIAL_LAB_SNAPSHOT_LIBRARY_PRESET` for each preset. Run the CLI on the same PNG with the same `--preset` ID.
+To repeat the comparison, run the iPhone `testSnapshotParityPresetExports` test and use the `source.png` and three bundles at the logged fixture path. Run the Mac snapshot harness with `MATERIAL_LAB_SNAPSHOT_PARITY=1`, `MATERIAL_LAB_SNAPSHOT_DIR`, `MATERIAL_LAB_SNAPSHOT_SOURCE`, and `MATERIAL_LAB_SNAPSHOT_LIBRARY_PRESET` for each preset. Use a separate empty Mac export directory for this run and place the three outputs beneath it. The verifier re-derives the CLI bundles from the simulator PNG and validates all nine bundles, their preset IDs, expected map sets, dimensions and PNG digests.
+
+### Rechecking a candidate
+
+Use a CLI rebuilt from the candidate checkout. The first two commands only check metadata
+and the verifier on 16-pixel CLI fixtures. They require no graphical session or model.
+
+```sh
+python3 scripts/verify_release.py --versions-only
+python3 -B core/tests/ReleaseVerifierTests.py
+```
+
+For a release run, check disk space first and use the three real simulator and Mac exports
+described above. Set `IOS_FIXTURES` to the simulator's logged `PARITY_FIXTURES` path
+and `MAC_EXPORTS` to the Mac output folder. Use a fresh test process for the 8K limit,
+because the footprint counter records the peak since process start. Choose an unused
+path for `MEMORY_LOG` to retain the test output.
+
+```sh
+set -o pipefail
+MATERIALLAB_8K=1 swift test --build-path build/spm --filter eightKExportStaysWithinBudget 2>&1 | tee "$MEMORY_LOG"
+python3 scripts/verify_release.py --ios "$IOS_FIXTURES" --mac "$MAC_EXPORTS" --memory-log "$MEMORY_LOG"
+```
+
+A successful report includes map digests and one passing 8K export with a peak physical
+footprint at most 5 GiB. The export test checks all eleven full-resolution maps.
+The report does not establish signature, notarization or physical-device status.
 
 ## MaterialLabKit, 4K memory and the apps' second pass (2026-12-01; unreleased)
 
@@ -137,4 +171,4 @@ To repeat the comparison, run the iPhone `testSnapshotParityPresetExports` test 
 - A 1K learned derivation now takes about 3 s (50 model passes) and 4K about 19 s (162 passes).
 - Relief amplitude is a prior (per-preset target slope × `height_strength`); an albedo cannot tell a polished slab from a rough one of the same pattern.
 - Algorithm 1.0.0 bundles have inverted green in their normal maps; the validator warns, and they should be re-derived.
-- The release app is Developer ID signed but not notarized.
+- Previous public builds were Developer ID signed without notarization. The 1.7.0 candidate still requires release packaging and notarization.
