@@ -157,7 +157,8 @@ final class MaterialCaptureUITests: XCTestCase {
     }
 
     /// Learned-geometry progress: the quick estimate, then "Refining · pass n of N · ~s". Runs only when
-    /// SCREENSHOT_DIR is supplied; expects a photo in the simulator library and the bundled model.
+    /// SCREENSHOT_DIR is supplied; expects a photo in the simulator library and a build with the model
+    /// (MATERIAL_LAB_BUNDLE_MODEL=YES, see docs/LEARNED_NORMALS.md).
     func testLearnedProgressShots() throws {
         guard let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"], !directory.isEmpty else {
             throw XCTSkip("Set SCREENSHOT_DIR to record learned-progress screenshots")

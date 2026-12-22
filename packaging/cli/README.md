@@ -5,7 +5,7 @@ Turn a photograph into an editable set of game-ready PBR texture maps, from the 
 `material-lab` is the free command-line companion to **Material Lab** for Mac and **Material Capture** for iPhone. It runs the same derivation engine as the apps, for batches, build pipelines and scripting.
 
 - **One photo in, a full PBR material out.** Albedo, 16-bit height, normal, roughness and ambient occlusion, plus cavity, convexity, slope and edge masks, an optional bent normal and a packed ORM map. A 1K material takes about a tenth of a second on Apple silicon.
-- **Learned geometry.** `--learned` runs Microsoft's MoGe-2 normal estimator on the Neural Engine and fuses it with the photo's detail, so mortar reads as recessed between bricks and grout between tiles. The model ships with the download.
+- **Optional learned geometry.** With your own copy of Microsoft's MoGe-2 normal estimator, `--learned` runs it on the Neural Engine and fuses it with the photo's detail, so mortar reads as recessed between bricks and grout between tiles. The model is not included: its weights are licensed for non-commercial use ([more](#learned-geometry)).
 - **Seamless tiling.** `--repair-albedo auto` rebuilds the photo so it repeats on both axes, cutting along the least visible seam instead of blurring the edges.
 - **48 material presets.** Start from a tuned recipe: brick, cobblestones, concrete, plaster, tile, wood planks, bark, soil, gravel, grass, denim, leather, brushed and rusted steel, copper, plastic, and industrial surfaces (painted and bare sheet metal, riveted plate, perforated sheet, grating, rubber flooring, quilted insulation, technical fabric, moulded tiles) (`--list-presets`).
 - **Depth from the image, not a flat prior.** With learned geometry the relief keeps the depth the estimator saw (rivets, seams, perforations), lighting painted into the colour map is divided out of the albedo and used as a height cue instead, and ambient occlusion reaches broad valleys such as ribs and quilting.
@@ -46,20 +46,20 @@ sudo cp -R material-lab-1.4.0-macos-arm64/{bin,share} /usr/local/
 
 ```sh
 scripts/install_cli.sh                      # builds and installs to ~/.local (bin, share/material-lab, man page, completions)
-scripts/install_cli.sh --prefix /opt/tools --test --model path/to/MoGe2Normals.mlmodelc
+scripts/install_cli.sh --prefix /opt/tools --test --model path/to/MoGe2Normals.mlmodelc   # --model: your own copy, optional
 material-lab --version                      # CLI, derivation core, commit, and the learned model --learned will use
 ```
 
 The script never runs Homebrew; it tells you when another `material-lab` comes first on your `PATH`.
 
-Keep `bin/material-lab` and `share/material-lab/` together so `--learned` finds the bundled model. The binary is signed with a Developer ID but not yet notarized. If you downloaded the archive with a browser, macOS may refuse to run it the first time; clear the quarantine flag with `xattr -dr com.apple.quarantine material-lab-1.4.0-macos-arm64`.
+Keep `bin/material-lab` and `share/material-lab/` together so `--resolution` finds its upscaler adapter. The binary is signed with a Developer ID but not yet notarized. If you downloaded the archive with a browser, macOS may refuse to run it the first time; clear the quarantine flag with `xattr -dr com.apple.quarantine material-lab-1.4.0-macos-arm64`.
 
 ## Quick start
 
 ```sh
-# A brick wall with learned geometry, rebuilt to tile, ready for Unreal and glTF:
+# A brick wall, rebuilt to tile, ready for Unreal and glTF:
 material-lab --input wall.jpg --output wall --label "red brick" --preset red-brick \
-    --learned --repair-albedo auto --also-export unreal,glb
+    --repair-albedo auto --also-export unreal,glb
 
 # Look at the result:
 material-lab --info wall.pbrmaterial
@@ -73,7 +73,7 @@ material-lab --catalog maps --output materials
 material-lab --catalog catalog.json --output materials --recipe slate.json --jobs 2 --report report.json
 
 # Derive anything dropped into a folder:
-material-lab --watch ~/Inbox/textures --output ~/Materials --learned --also-export glb
+material-lab --watch ~/Inbox/textures --output ~/Materials --also-export glb
 
 # Moss in the hollows of a stone wall (height, slope, seeded noise or a painted mask):
 material-lab layer --base stone.pbrmaterial --top moss.pbrmaterial --mask height --invert --output mossy
@@ -85,11 +85,21 @@ material-lab --input mossy.pbrmaterial --large-tile 4 --output mossy-4x4
 # A 4K material (the pinned Real-ESRGAN upscaler enlarges smaller photos; see docs/UPSCALE.md):
 material-lab --input wall.jpg --output wall-4k --preset red-brick --resolution 4096 --upscaler-root ~/vendor/realesrgan
 
-# Another scanner's depth map as measured form, with learned fine detail:
-material-lab --input wall.jpg --output wall-scan --guide-measured depth.png --measured-depth-mm 6 --tile-metres 0.5 --learned
+# Another scanner's depth map as measured form:
+material-lab --input wall.jpg --output wall-scan --guide-measured depth.png --measured-depth-mm 6 --tile-metres 0.5
 ```
 
 `man material-lab` documents every option.
+
+## Learned geometry
+
+`--learned` needs a Core ML conversion of Microsoft's MoGe-2 model. The download does not include it, because Microsoft licenses the weights under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), for non-commercial use only. Everything else works without it; `--learned` alone stops with an error that says the model is missing.
+
+If you have your own copy, `--learned` looks for it at `$MATERIAL_LAB_MODEL`, then as `share/material-lab/MoGe2Normals.mlmodelc` beside `bin`, then where the Material Lab Mac app installs it. `--learned-normals MODEL` names one directly. [Learned guide normals](https://github.com/theisegoria/material-lab-mac/blob/main/docs/LEARNED_NORMALS.md) records the licence and shows how to convert the model.
+
+```sh
+material-lab --input wall.jpg --output wall --preset red-brick --learned-normals path/to/MoGe2Normals.mlmodelc
+```
 
 ## Folder recipes
 
@@ -97,7 +107,7 @@ Put a `material-lab.json` beside the images; `--catalog DIR`, `--watch DIR` and 
 
 ```json
 {
-  "defaults": {"preset": "painted-sheet-metal", "learned": true, "bent-normal": true,
+  "defaults": {"preset": "painted-sheet-metal", "bent-normal": true,
                "repair-albedo": "auto", "tile-metres": 1, "jobs": 2, "also-export": ["glb"]},
   "rules": [
     {"match": "*riveted*", "preset": "riveted-plate"},
@@ -165,4 +175,4 @@ A `.pbrmaterial` bundle is a folder of PNG maps and a `manifest.json` recording 
 
 ## Licence
 
-`material-lab` is free to use, including commercially; see [LICENSE](LICENSE). Learned geometry uses Microsoft MoGe-2 (MIT) with DINOv2 modules (Apache-2.0); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+`material-lab` is free to use, including commercially; see [LICENSE](LICENSE). The optional MoGe-2 model is not included; Microsoft licenses its weights under CC BY-NC-SA 4.0, for non-commercial use only, and its code under MIT. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

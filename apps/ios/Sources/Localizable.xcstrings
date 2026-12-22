@@ -2269,16 +2269,6 @@
         }
       }
     },
-    "Import the MoGe-2 normal model (.mlpackage) to enable learned geometry.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "学習ジオメトリを使うにはMoGe-2ノーマルモデル（.mlpackage）を読み込んでください。"
-          }
-        }
-      }
-    },
     "In Material Lab on Mac choose Pair iPhone. The QR code is single-use and expires after five minutes. This iPhone verifies the Mac's TLS certificate before sending anything.": {
       "localizations": {
         "ja": {
@@ -2363,6 +2353,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "学習ジオメトリ"
+          }
+        }
+      }
+    },
+    "Learned geometry needs the MoGe-2 model, which Material Capture does not include. Import your own copy in the recipe, or set Learned geometry to 0.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "学習ジオメトリにはMoGe-2モデルが必要ですが、Material Captureには含まれていません。レシピでお手持ちのモデルを読み込むか、「学習ジオメトリ」を0にしてください。"
           }
         }
       }
@@ -2799,12 +2799,12 @@
         }
       }
     },
-    "MoGe-2 (Microsoft, MIT licence) with DINOv2 (Meta, Apache 2.0). Runs locally; nothing is uploaded.": {
+    "MoGe-2 code (Microsoft, MIT licence) with DINOv2 (Meta, Apache 2.0). The model weights are licensed for non-commercial use only (CC BY-NC-SA 4.0). Runs locally; nothing is uploaded.": {
       "localizations": {
         "ja": {
           "stringUnit": {
-            "state": "translated",
-            "value": "MoGe-2（Microsoft、MITライセンス）とDINOv2（Meta、Apache 2.0）。端末内で実行され、何もアップロードされません。"
+            "state": "needs_review",
+            "value": "MoGe-2のコード（Microsoft、MITライセンス）とDINOv2（Meta、Apache 2.0）。モデルの重みのライセンスは非営利目的のみです（CC BY-NC-SA 4.0）。端末内で実行され、何もアップロードされません。"
           }
         }
       }
@@ -3138,6 +3138,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "オフ"
+          }
+        }
+      }
+    },
+    "Off: Material Capture does not include the MoGe-2 model, because its weights are licensed for non-commercial use. Import your own copy (.mlpackage) to turn it on.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "オフ：MoGe-2モデルは、重みのライセンスが非営利目的に限られているため、Material Captureに含まれていません。お手持ちのモデル（.mlpackage）を読み込むとオンにできます。"
           }
         }
       }

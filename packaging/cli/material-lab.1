@@ -167,10 +167,14 @@ A 4096 derivation needs about 3.5 GB of memory; 8192 about four times that.
 .Sh LEARNED GEOMETRY
 .Bl -tag -width Ds
 .It Fl -learned
-Run the bundled MoGe-2 normal estimator on the Neural Engine and fuse its geometry with the photograph's
-detail.
-The model is found beside the binary, in the Material Lab app, or at
-.Ev MATERIAL_LAB_MODEL .
+Run the MoGe-2 normal estimator on the Neural Engine and fuse its geometry with the photograph's detail.
+.Nm
+does not include the model, because its weights are licensed for non-commercial use (CC BY-NC-SA 4.0).
+Your own copy is found at
+.Ev MATERIAL_LAB_MODEL ,
+in
+.Pa share/material-lab
+beside the binary, or where the Material Lab app installs it; without one, this option is an error.
 .It Fl -learned-normals Ar model
 Use a specific Core ML model
 .Pq Pa .mlmodelc No or Pa .mlpackage .
@@ -305,7 +309,7 @@ and a single
 in that folder.
 .Bd -literal -offset indent
 {
-  "defaults": {"preset": "painted-sheet-metal", "learned": true,
+  "defaults": {"preset": "painted-sheet-metal",
                "bent-normal": true, "repair-albedo": "auto",
                "tile-metres": 1, "jobs": 2},
   "rules": [
@@ -411,10 +415,10 @@ Path to a learned-geometry model used by
 0 on success, 1 on any error (including a validation failure), and 128 plus the signal number when
 interrupted.
 .Sh EXAMPLES
-Derive a brick wall with learned geometry, rebuild it to tile, and export for Unreal:
+Derive a brick wall, rebuild it to tile, and export for Unreal:
 .Bd -literal -offset indent
 material-lab --input wall.jpg --output wall --label "red brick" \e
-    --preset red-brick --learned --repair-albedo auto --also-export unreal
+    --preset red-brick --repair-albedo auto --also-export unreal
 .Ed
 .Pp
 Derive a folder of generated colour maps with its
@@ -486,4 +490,6 @@ makes no network connections; the optional pre-upscale hook runs only the execut
 .Sh SEE ALSO
 Material Lab for Mac and Material Capture for iPhone.
 .Sh ACKNOWLEDGEMENTS
-Learned geometry uses Microsoft MoGe-2 (MIT) with DINOv2 modules (Apache-2.0).
+Learned geometry can use Microsoft MoGe-2 with DINOv2 modules (Apache-2.0).
+The model is not included.
+The MoGe code is under the MIT licence and its weights under CC BY-NC-SA 4.0, for non-commercial use only.

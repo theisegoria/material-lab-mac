@@ -198,13 +198,13 @@ Like any patch-based method, it suits stochastic surfaces (stone, concrete, plas
 
 ## Learned geometry
 
-Single-image SVBRDF estimators lead the state of the art in *quality*: ControlMat, MaterialPicker, DualMat, HiMat. None has permissively licensed weights, and they generate plausible maps rather than deterministic estimates. Material Lab therefore uses **MoGe-2 ViT-S normals** (MIT) as an optional guide input rather than a replacement for the analytic pipeline:
+Single-image SVBRDF estimators lead the state of the art in *quality*: ControlMat, MaterialPicker, DualMat, HiMat. None has permissively licensed weights, and they generate plausible maps rather than deterministic estimates. Material Lab therefore accepts **MoGe-2 ViT-S normals** as an optional guide input rather than a replacement for the analytic pipeline. The model is not included, because its weights are licensed for non-commercial use ([licence](LEARNED_NORMALS.md#licence)):
 
 - The converted Core ML model returns +Y tangent normals for 518² tiles; tiles are blended at a working size of up to 2072² (wrap-padded and folded back when tiling) and resampled to the source ([contract and tiling](LEARNED_NORMALS.md)).
 - The core integrates the guide slopes to height (periodic when tiling), keeps its reliable band as large-scale form, lets it orient the albedo-derived fine detail, and fuses both by `guide_normal_weight` (0 = analytic only, 1 = learned form and orientation with albedo detail). GTAO, cavity, roughness and every other map then use the fused geometry.
 - The manifest records the model hashes, compute units and tiling, because Neural Engine fp16 output can vary by chip.
 
-Alternatives that are use-restricted or unclear are avoided without legal review: Stable Diffusion-derived normal and delight models (OpenRAIL++ lineage), DSINE, non-commercial Depth Anything variants, and Marigold weights.
+Other models that are use-restricted or unclear are avoided without legal review: Stable Diffusion-derived normal and delight models (OpenRAIL++ lineage), DSINE, non-commercial Depth Anything variants, and Marigold weights.
 
 ## Measured form (LiDAR depth)
 

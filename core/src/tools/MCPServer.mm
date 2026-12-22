@@ -23,7 +23,7 @@ constexpr const char* kTools = R"JSON([
  "output":{"type":"string","description":"Bundle to create; .pbrmaterial is appended if missing. Must not exist."},
  "preset":{"type":"string","description":"A material preset from list_presets, or a relief prior: flat, stone, fabric, organic, coated-metal, bare-metal."},
  "recipe":{"type":"string","description":"Start from a recipe JSON file or another bundle's recipe instead of a preset."},
- "learned":{"type":"boolean","description":"Use the bundled MoGe-2 normal estimator for large-scale form (slower, usually better geometry)."},
+ "learned":{"type":"boolean","description":"Use the MoGe-2 normal estimator for large-scale form (slower, usually better geometry). Only works if the user has installed the model; material-lab does not include it."},
  "learned_cpu_only":{"type":"boolean"},
  "tileable":{"type":"boolean","description":"Treat the image as wrapping (default true). False for a non-tiling photo."},
  "repair_albedo":{"type":"string","enum":["off","blend","quilt","auto"],"description":"Rebuild the albedo itself so it tiles; auto picks the method."},

@@ -53,11 +53,16 @@ struct LearnedGeometrySettings: View {
                         .disabled(learned.status == .installing)
                 }
             } footer: {
-                Text(learned.info?.origin == .builtIn
-                     ? "Material Lab includes this model. A model you install takes precedence and is kept in ~/Library/Application Support/Material Lab/Models."
-                     : "Choose MoGe2Normals.mlpackage (or a compiled .mlmodelc). It is compiled once and kept in ~/Library/Application Support/Material Lab/Models.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    if learned.info == nil {
+                        Text("Material Lab does not include the MoGe-2 model, because Microsoft licenses its weights for non-commercial use only (CC BY-NC-SA 4.0). Learned geometry stays off until you install your own copy.")
+                    }
+                    Text(learned.info?.origin == .builtIn
+                         ? "Material Lab includes this model. A model you install takes precedence and is kept in ~/Library/Application Support/Material Lab/Models."
+                         : "Choose MoGe2Normals.mlpackage (or a compiled .mlmodelc). It is compiled once and kept in ~/Library/Application Support/Material Lab/Models.")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
 
             Section {

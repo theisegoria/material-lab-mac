@@ -75,7 +75,7 @@ _arguments -s \
   '--height-blend[layer height-aware blend 0..0.95]:value:' \
   '--normal-blend[layer normal blend]:mode:(height reoriented)' \
   '--bent-normal[write a bent normal map]' \
-  '--learned[use the bundled learned-geometry model]' \
+  '--learned[use the learned-geometry model you installed]' \
   '--learned-normals[Core ML model]:model:_files' \
   '--learned-cpu-only[run the model on the CPU]' \
   '--guide-normals[precomputed +Y normals PNG]:png:_files -g "*.png(-.)"' \

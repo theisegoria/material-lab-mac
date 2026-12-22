@@ -4,6 +4,9 @@
 Offline and explicit: this script never downloads anything. It expects a local MoGe source checkout
 and the pinned weights (see docs/LEARNED_NORMALS.md for the pinned commit and SHA-256).
 
+Microsoft licenses the MoGe code under MIT and the weights under CC BY-NC-SA 4.0, for non-commercial use
+only. Material Lab does not distribute the weights or the converted model.
+
 Output model contract (MoGe2Normals.mlpackage):
   input  "image"   : RGB image, 518x518, values scaled to [0, 1]
   output "normals" : float16 (1, 3, 518, 518), unit tangent-space normals, +X right, +Y up, +Z toward viewer
@@ -102,8 +105,8 @@ def main() -> int:
     )
     commit_file = args.moge_src / ".." / "PINNED_COMMIT"
     commit = commit_file.read_text().strip() if commit_file.exists() else "unknown"
-    mlmodel.author = "Material Lab conversion of Microsoft MoGe-2 ViT-S normal (MIT)"
-    mlmodel.license = "MIT (MoGe); DINOv2 modules Apache-2.0"
+    mlmodel.author = "Material Lab conversion of Microsoft MoGe-2 ViT-S normal"
+    mlmodel.license = "Weights CC BY-NC-SA 4.0, non-commercial use only (Microsoft); MoGe code MIT; DINOv2 modules Apache-2.0"
     mlmodel.short_description = "Tangent-space normals (+Y up) from a 518x518 RGB image."
     mlmodel.version = "moge-2-vits-normal"
     mlmodel.user_defined_metadata.update({

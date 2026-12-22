@@ -16,7 +16,7 @@ enum LearnedNormalError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notInstalled:
-            "Learned geometry needs the MoGe-2 normal model. Import it in the recipe, or set Learned geometry to 0."
+            String(localized: "Learned geometry needs the MoGe-2 model, which Material Capture does not include. Import your own copy in the recipe, or set Learned geometry to 0.")
         case .unsupportedFile(let name):
             "“\(name)” is not a Core ML model (.mlpackage, .mlmodel or .mlmodelc)."
         case .contractMismatch(let found):
@@ -27,7 +27,7 @@ enum LearnedNormalError: LocalizedError {
     }
 }
 
-/// A contract-validated model that ships in the app or was imported through Files.
+/// A contract-validated model imported through Files, or bundled in a local build (releases do not include one).
 struct LearnedModelInfo: Sendable, Equatable {
     enum Origin: String, Sendable { case bundled, imported }
     let compiledURL: URL

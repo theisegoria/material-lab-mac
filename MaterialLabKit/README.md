@@ -64,8 +64,9 @@ Views take bindings or plain values, never app singletons:
 Material operations on bundles: `MaterialComposer.layer`, `.variant` and `.largeTile`, with `LayerPreviewSession`
 (live mask weights) and `ComposePreviewSession` (variant and large-tile previews).
 
-Learned geometry needs a Core ML model: `LearnedNormalEstimator` looks in Application Support, then in the host
-bundle's `Models/` folder (see `docs/LEARNED_NORMALS.md`).
+Learned geometry needs a Core ML model, which is not included: its weights are licensed for non-commercial use (see
+`docs/LEARNED_NORMALS.md`). `LearnedNormalEstimator` looks in Application Support, then in the host bundle's `Models/`
+folder, and works without one as long as `guideNormalWeight` is 0.
 
 ## Adding it to a host
 

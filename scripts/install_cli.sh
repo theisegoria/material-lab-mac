@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the material-lab CLI from this checkout and install it under a prefix, in the release layout:
 #   PREFIX/bin/material-lab
-#   PREFIX/share/material-lab/       MoGe2Normals.mlmodelc (learned normals) and pinned_realesrgan.py (--resolution)
+#   PREFIX/share/material-lab/       pinned_realesrgan.py (--resolution), and your own MoGe2Normals.mlmodelc if you have one
 #   PREFIX/share/man/man1/material-lab.1
 #   PREFIX/share/zsh/site-functions/_material-lab, share/bash-completion/completions/material-lab,
 #   PREFIX/share/fish/vendor_completions.d/material-lab.fish
@@ -12,8 +12,9 @@
 #   --no-build       install what the build directory already holds
 #   --test           run the core, CLI and MCP tests (ctest) before installing
 #   --jobs N         parallel compile jobs (default 4)
-#   --model PATH     the learned model to install: a compiled MoGe2Normals.mlmodelc, or an .mlpackage to compile.
-#                    Default: third_party/moge/build/MoGe2Normals.mlmodelc (or .mlpackage) when this checkout has one;
+#   --model PATH     your learned model to install: a compiled MoGe2Normals.mlmodelc, or an .mlpackage to compile.
+#                    Material Lab does not include one: its weights are licensed for non-commercial use
+#                    (docs/LEARNED_NORMALS.md). Default: the one you converted in third_party/moge/build, if any;
 #                    otherwise none is installed and --learned uses ~/Library/Application Support/Material Lab/Models
 #                    or $MATERIAL_LAB_MODEL.
 #
@@ -34,7 +35,7 @@ while (($#)); do
     --test) do_test=1; shift ;;
     --jobs) jobs="${2:?--jobs needs a number}"; shift 2 ;;
     --model) model="${2:?--model needs a path}"; shift 2 ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
     *) echo "install_cli.sh: unknown option $1 (see --help)" >&2; exit 2 ;;
   esac
 done

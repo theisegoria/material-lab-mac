@@ -17,7 +17,7 @@ public enum LearnedNormalError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .notInstalled:
-            "Learned geometry needs the MoGe-2 normal model. Install it in Settings (⌘,) or set Learned geometry to 0."
+            L("Learned geometry needs the MoGe-2 model, which Material Lab does not include. Install your own copy in Settings (⌘,) or set Learned geometry to 0.")
         case .unsupportedFile(let name):
             "\(name) is not a Core ML model package (.mlpackage) or compiled model (.mlmodelc)."
         case .contractMismatch(let found):
@@ -134,7 +134,7 @@ public final class LearnedNormalEstimator: @unchecked Sendable {
 
     public static let environmentKey = "MATERIAL_LAB_MOGE_MODEL"
 
-    /// The compiled model shipped in the app bundle (Contents/Resources/Models/*.mlmodelc), if any.
+    /// A compiled model in the app bundle (Contents/Resources/Models/*.mlmodelc), if this build has one. Releases do not.
     public static var bundledModelURL: URL? {
         guard let folder = Bundle.main.resourceURL?.appendingPathComponent("Models", isDirectory: true),
               let contents = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)

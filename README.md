@@ -14,7 +14,7 @@ An RGB photo does not uniquely determine height, normal, occlusion, or roughness
 
 From one square sRGB photo: albedo, 16-bit height, tangent-space normal, roughness, ambient occlusion, cavity, convexity, slope and edge maps, with optional bent normals and a packed ORM.
 
-- **Relief** from multi-scale log-luminance bands with material presets, scaled to a per-preset surface-slope prior, or fused with the built-in **learned geometry** stage: Microsoft's MoGe-2 normal estimator (MIT), converted to Core ML and run on the Neural Engine. Learned geometry supplies the large-scale form and decides which way the fine albedo detail points, so it reads recesses that a brightness heuristic gets backwards, such as the mortar between bricks. Tileable inputs stay tileable through the whole chain.
+- **Relief** from multi-scale log-luminance bands with material presets, scaled to a per-preset surface-slope prior, or fused with the optional **learned geometry** stage: Microsoft's MoGe-2 normal estimator, converted to Core ML and run on the Neural Engine. You supply the model; it is not included, because its weights are licensed for non-commercial use ([details](docs/LEARNED_NORMALS.md#licence)). Learned geometry supplies the large-scale form and decides which way the fine albedo detail points, so it reads recesses that a brightness heuristic gets backwards, such as the mortar between bricks. Tileable inputs stay tileable through the whole chain.
 - **Ambient occlusion** with GTAO's cosine-weighted horizon integral on the heightfield, plus an analytic bent normal.
 - **Delighting** that removes uneven lighting from the photo before it becomes false relief.
 - **Make tileable** with an aligned minimum-error seam cut for structured textures (brick, tiles, planks), or a histogram-preserving blend for fine noise.
@@ -27,7 +27,7 @@ The method is documented in [docs/DERIVATION.md](docs/DERIVATION.md), the learne
 ## Download
 
 Get the Mac app's DMG from [Releases](https://github.com/theisegoria/material-lab-mac/releases/latest) and drag
-Material Lab to Applications; the learned-geometry model is built in. Requires macOS 27 on Apple silicon. Releases
+Material Lab to Applications. The optional learned-geometry model is not included. Requires macOS 27 on Apple silicon. Releases
 are signed with a Developer ID but not notarized: the first time, right-click the app in Applications and choose
 **Open**, then **Open** again. The command-line tool is also packaged on its own at
 [theisegoria/material-lab-cli](https://github.com/theisegoria/material-lab-cli). The iPhone app's source is here
@@ -43,7 +43,7 @@ Requirements: Xcode 27, an Apple Silicon Mac, CMake and Ninja. XcodeGen regenera
     ./scripts/build_and_run.sh ios-sim    # builds the iOS app for the simulator, unsigned
     ./scripts/install_cli.sh              # builds the CLI and installs it, its man page and completions to ~/.local
 
-The learned-geometry model is not in the repository. [docs/LEARNED_NORMALS.md](docs/LEARNED_NORMALS.md) shows how to fetch the pinned weights and convert them; the app also accepts a model installed through Settings. `scripts/package_macos_release.sh VERSION` builds, bundles the model, signs and packages the `.dmg`.
+The learned-geometry model is in neither the repository nor the releases. [docs/LEARNED_NORMALS.md](docs/LEARNED_NORMALS.md) records its licence and shows how to convert your own copy, which the app installs through Settings. `scripts/package_macos_release.sh VERSION` builds, signs and packages the `.dmg`, and fails if a model gets into it.
 
 ## Command line
 
@@ -60,4 +60,4 @@ See [core/README.md](core/README.md) for every flag, catalog batches, and the op
 
 ## Licence
 
-Material Lab is licensed under the Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). The bundled MoGe-2 model is MIT (Microsoft) with Apache-2.0 DINOv2 modules (Meta); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Derivation methods follow MaterIA (Adobe), GTAO (Jimenez et al.), histogram-preserving blending (Heitz & Neyret), and image quilting (Efros & Freeman); the glTF 2.0 specification defines the export conventions.
+Material Lab is licensed under the Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). The optional MoGe-2 model is not included: Microsoft licenses its weights under CC BY-NC-SA 4.0, for non-commercial use only, and its code under MIT, with Apache-2.0 DINOv2 modules (Meta); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Derivation methods follow MaterIA (Adobe), GTAO (Jimenez et al.), histogram-preserving blending (Heitz & Neyret), and image quilting (Efros & Freeman); the glTF 2.0 specification defines the export conventions.

@@ -1,20 +1,37 @@
 # Learned guide normals (MoGe-2)
 
-Material Lab can blend geometry from a learned monocular normal estimator into its analytic pipeline. The estimator is **optional**, runs **locally** through Core ML, and never replaces provenance: every export records the model identity and how much it contributed.
+Material Lab can blend geometry from a learned monocular normal estimator into its analytic pipeline. The estimator is **optional**, runs **locally** through Core ML, and never replaces provenance: every export records the model identity and how much it contributed. The model is **not included** in the releases or the repository; you supply your own copy ([licence](#licence)).
 
 ## Model
 
 | Item | Value |
 | --- | --- |
-| Model | Microsoft MoGe-2 ViT-S, normal head (`Ruicheng/moge-2-vits-normal`) |
-| Licence | MIT (MoGe code and weights); DINOv2 modules Apache-2.0 |
-| Pinned weights | `model.pt`, 140,550,416 bytes, SHA-256 `79a16621928c2bf0ed04659218c55c01075e950507f40bb3332fb4c873d3e1dc`, Hugging Face revision `26b477f41595707c5db6770294c0d1721e8ed4ed` |
+| Model | Microsoft MoGe-2 ViT-S, normal head (`microsoft/moge-2-vits-normal`) |
+| Licence | Weights CC BY-NC-SA 4.0, non-commercial use only; MoGe code MIT; DINOv2 modules Apache-2.0 ([details](#licence)) |
+| Pinned weights | `model.pt`, 140,550,416 bytes, SHA-256 `79a16621928c2bf0ed04659218c55c01075e950507f40bb3332fb4c873d3e1dc`, Hugging Face `microsoft/moge-2-vits-normal` revision `3e105a1bb4e1b8e432f7533703854b9397fd8905` (the same file as `Ruicheng/moge-2-vits-normal` revision `26b477f41595707c5db6770294c0d1721e8ed4ed`, pinned here before the model moved) |
 | Pinned source | `microsoft/MoGe` commit `74fbce054ebed49800de42d0ad0e83495065719a` |
 | Core ML model | `MoGe2Normals.mlpackage`, about 56 MB fp16 ML Program, macOS 15 / iOS 18 or later |
 
 The weights, source checkout, conversion virtualenv and converted models live under `third_party/moge/` and are git-ignored. Nothing is fetched at runtime.
 
-### Rebuilding the model
+### Licence
+
+What Microsoft has published about the licence, as read on 23 December 2026:
+
+- **Code:** MIT, with the DINOv2 modules under Apache-2.0. This has not changed.
+- **Weights, since 11 December 2026:** the MoGe README ([commit `085eb03`](https://github.com/microsoft/MoGe/commit/085eb036a49278290eb3d00e8d0d7b53b0fce8dc)) says: "Released under the CC BY-NC-SA 4.0 license for non-commercial use only." The model moved to Microsoft's Hugging Face organisation the same day, and its [model card](https://huggingface.co/microsoft/moge-2-vits-normal) states the same licence and lists dataset notices.
+- **Weights, before that:** the README licensed the code and did not mention the weights. The Hugging Face model card was tagged `license: mit` at the revision pinned here until then. The weights file is the same one: both repositories give the SHA-256 above.
+
+Material Lab therefore does not distribute the weights or a converted model. Read the current licence and model card before you use a copy.
+
+### Using your own copy
+
+- **Mac app:** Settings › Learned Geometry › Install Model… takes the `.mlpackage` or a compiled `.mlmodelc`.
+- **iPhone app:** Import, under Learned geometry in the recipe.
+- **CLI:** `--learned-normals MODEL` names a model. `--learned` looks at `$MATERIAL_LAB_MODEL`, in `share/material-lab/` beside the binary, and in `~/Library/Application Support/Material Lab/Models`, where the Mac app installs it. `scripts/install_cli.sh` installs one with the CLI (`--model PATH`, or the one in `third_party/moge/build`).
+- **Local app builds:** the `xcodebuild` setting `MATERIAL_LAB_BUNDLE_MODEL=YES` compiles `third_party/moge/build/MoGe2Normals.mlpackage` into the app, for example to run the iPhone learned-geometry tests, which skip without a model. It is off by default. The packaging scripts turn it off and fail if a model gets into the app, image or archive (`scripts/check_no_model.sh`).
+
+### Converting the model
 
 ```sh
 cd third_party/moge
@@ -22,7 +39,7 @@ python3.11 -m venv .venv
 .venv/bin/pip install torch==2.7.0 torchvision==0.22.0 "numpy<2.3" coremltools opencv-python-headless scipy pillow huggingface-hub tqdm click \
   "utils3d_moge @ git+https://github.com/EasternJournalist/utils3d-moge.git@62f09d58509485564e24d5d9f6aac9ee9ebc0c37"
 git clone https://github.com/microsoft/MoGe.git src && git -C src checkout 74fbce054ebed49800de42d0ad0e83495065719a
-curl -L -o model.pt https://huggingface.co/Ruicheng/moge-2-vits-normal/resolve/26b477f41595707c5db6770294c0d1721e8ed4ed/model.pt
+curl -L -o model.pt https://huggingface.co/microsoft/moge-2-vits-normal/resolve/3e105a1bb4e1b8e432f7533703854b9397fd8905/model.pt
 .venv/bin/python ../../scripts/convert_moge2_coreml.py --moge-src src --weights model.pt \
   --output build/MoGe2Normals.mlpackage --verify-image some-texture.png
 ```

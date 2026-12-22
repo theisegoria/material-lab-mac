@@ -460,7 +460,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\nsrc=\"$SRCROOT/../../third_party/moge/build/MoGe2Normals.mlpackage\"\ndst=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Models\"\nif [ ! -d \"$src\" ]; then\n  echo \"note: MoGe2Normals.mlpackage not found; building without the bundled learned-normal model\"\n  rm -rf \"$dst\"\n  exit 0\nfi\nif [ -f \"$dst/MoGe2Normals.mlmodelc/coremldata.bin\" ] && [ -z \"$(find \"$src\" -newer \"$dst/MoGe2Normals.mlmodelc/coremldata.bin\" -print -quit)\" ]; then\n  exit 0\nfi\nrm -rf \"$dst\"\nmkdir -p \"$dst\"\nxcrun coremlcompiler compile \"$src\" \"$dst\" --platform macos --deployment-target \"$MACOSX_DEPLOYMENT_TARGET\"\n";
+			shellScript = "set -eu\nsrc=\"$SRCROOT/../../third_party/moge/build/MoGe2Normals.mlpackage\"\ndst=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Models\"\nif [ \"${MATERIAL_LAB_BUNDLE_MODEL:-NO}\" != YES ] || [ ! -d \"$src\" ]; then\n  echo \"note: building without the learned-normal model\"\n  rm -rf \"$dst\"\n  exit 0\nfi\nif [ -f \"$dst/MoGe2Normals.mlmodelc/coremldata.bin\" ] && [ -z \"$(find \"$src\" -newer \"$dst/MoGe2Normals.mlmodelc/coremldata.bin\" -print -quit)\" ]; then\n  exit 0\nfi\nrm -rf \"$dst\"\nmkdir -p \"$dst\"\nxcrun coremlcompiler compile \"$src\" \"$dst\" --platform macos --deployment-target \"$MACOSX_DEPLOYMENT_TARGET\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

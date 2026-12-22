@@ -38,7 +38,7 @@ Photograph a surface, and Material Lab builds the whole material: albedo, 16-bit
 
 **Start from a material, not a blank slate.** Choose from 39 tuned materials (red brick, cobblestones, polished marble, concrete, stucco, glazed tile, wood planks, tree bark, gravel, moss, denim, leather, brushed and rusted steel, copper, plastic and more), then refine. Basic mode shows the controls most materials need; Advanced shows every parameter. A dot marks anything you've changed, and a double-click resets it.
 
-**Geometry that reads the right way round.** Learned geometry runs Microsoft's MoGe-2 normal estimator on the Neural Engine and fuses it with the photo's own detail, so mortar reads as recessed between bricks and grout sits below the tiles, even when the joints are paler than the surface.
+**Optional learned geometry.** Install your own copy of Microsoft's MoGe-2 normal estimator (not included; its weights are licensed for non-commercial use) and Material Lab runs it on the Neural Engine and fuses it with the photo's own detail, so mortar reads as recessed between bricks and grout sits below the tiles, even when the joints are paler than the surface.
 
 **Seamless by design.** Repair Albedo rebuilds the photo itself so it tiles on both axes. It cuts copies in along the least visible seam instead of smearing the edges, measures the seam before and after, and switches to a contrast-preserving blend for fine grain.
 
@@ -90,7 +90,7 @@ Point your iPhone at a wall, floor, rug or rock and turn it into a PBR material 
 - Albedo, height, normal, roughness and AO, from 512² up to 4K, with live previews.
 - A relit view and a 3D sphere, cube or tile.
 - **AR Quick Look** to place the material on a real wall.
-- 39 starting materials, learned geometry on the Neural Engine, seamless albedo repair, and your own maps from Photos or Files.
+- 39 starting materials, seamless albedo repair, and your own maps from Photos or Files.
 - Fine tuning for real-world tile size, mid-scale relief and how far roughness follows colour.
 - Big derivations keep running in the background if you switch apps.
 
@@ -109,7 +109,7 @@ brew install material-lab
 The same engine for pipelines:
 
 - `--preset red-brick` (39 presets) and recipe files.
-- `--learned` geometry with the bundled MoGe-2 model.
+- `--learned` geometry with your own copy of the MoGe-2 model (not included; its weights are licensed for non-commercial use).
 - `--repair-albedo auto`.
 - Your own maps: `--authored`, `--normal-map`, `--height-map` and more.
 - `--export` / `--also-export` to all 11 formats.
@@ -129,7 +129,7 @@ Apple silicon, macOS 15 or later.
 
 - **Relief from shading, done right.** Shading multiplies albedo, so relief cues are read from *log* luminance in linear light. The same bump gives the same cue on dark basalt and pale limestone. Cues are split into three frequency bands, and every spatial scale is defined at a 1024-pixel reference, so a 512² preview and a 4K export describe the same surface.
 - **Physically scaled relief.** Relief amplitude is set by a per-material target slope rather than by photo contrast, so depth is consistent across images and resolutions. Height is integrated with a multigrid Poisson solver that becomes periodic when the material tiles.
-- **Learned geometry, fused rather than pasted.** MoGe-2 normals are tiled across the image with overlap and two orientations per tile, then integrated to height. Large-scale *form* comes from the network. Fine *detail* comes from the photo, with its sign (raised or recessed) decided where the two agree. Because the fusion happens in height, the normals, AO and diagnostics all describe one surface.
+- **Learned geometry, fused rather than pasted.** With a MoGe-2 model you supply, its normals are tiled across the image with overlap and two orientations per tile, then integrated to height. Large-scale *form* comes from the network. Fine *detail* comes from the photo, with its sign (raised or recessed) decided where the two agree. Because the fusion happens in height, the normals, AO and diagnostics all describe one surface.
 - **LiDAR depth as geometry.** The photo's depth map is back-projected through the camera's calibrated intrinsics. The surface plane is fitted, and surface normals are expressed in that plane's own tangent frame, so a wall shot at an angle still reads flat and only real relief remains.
 - **Flash/no-flash albedo.** The two photos are aligned by homographic registration. Ambient light is subtracted in linear light, scaled by each shot's exposure, and the flash's fall-off is fitted and divided out. What remains is surface colour without shadows or uneven lighting.
 - **Ambient occlusion.** GTAO-style horizon integration (Jimenez et al. 2016) over 16 directions, normalized so open planes are exactly unoccluded, with an analytic bent normal.

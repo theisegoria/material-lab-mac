@@ -292,8 +292,8 @@ float number(const std::string& s) {
 }
 constexpr const char* kCLIVersion = "1.6.0";
 
-// --learned: the model shipped beside the binary (<prefix>/share/material-lab), the one the Mac app installs,
-// or MATERIAL_LAB_MODEL. Returns an empty path when none is found.
+// --learned: MATERIAL_LAB_MODEL, a model the user put beside the binary (<prefix>/share/material-lab), or the one
+// installed in the Mac app. Releases include none. Returns an empty path when none is found.
 uint32_t wholeNumber(const std::string& s, const std::string& flag) {
     const float n = number(s);
     if (n < 0 || n > 4294967295.0f || n != std::floor(n)) throw std::runtime_error(flag + " must be a whole number 0..4294967295");
@@ -365,7 +365,8 @@ constexpr const char* kUsage =
     "  --export BUNDLE --format FORMAT --output PATH   (--list-formats [--json] describes each) FORMAT: glb, usdz,\n"
     "    materialx, unreal, unity (URP/Built-in), unity-hdrp, godot, blender, substance, roblox, minecraft-labpbr\n"
     "Learned geometry (see man material-lab):\n"
-    "  --learned  use the bundled MoGe-2 model (or the Material Lab app's)   --version\n"
+    "  --learned  use the MoGe-2 model you installed (none is included: its weights are licensed for non-commercial\n"
+    "    use; see man material-lab)   --version\n"
     "  --learned-normals MODEL.mlpackage|.mlmodelc  run a local Core ML tangent-normal estimator (MoGe-2)\n"
     "  --guide-normals PNG  use precomputed +Y tangent normals instead  --guide-weight 0..1 (default 1)\n"
     "  --learned-cpu-only  run the estimator on CPU for more reproducible output\n"
@@ -562,8 +563,9 @@ Options parse(int argc, const char** argv) {
         else if (flag == "--learned") {
             o.learnedModel = findLearnedModel(argv[0]);
             if (o.learnedModel.empty())
-                throw std::runtime_error("--learned: no MoGe-2 model found beside material-lab, in the Material Lab app, "
-                                         "or at $MATERIAL_LAB_MODEL; pass --learned-normals MODEL instead");
+                throw std::runtime_error("--learned: no MoGe-2 model found at $MATERIAL_LAB_MODEL, beside material-lab, or "
+                                         "installed in the Material Lab app. material-lab does not include one, because "
+                                         "its weights are licensed for non-commercial use; see man material-lab");
         }
         else if (flag == "--version") {
             // Which CLI, which derivation core, which commit, and which learned model --learned would use.

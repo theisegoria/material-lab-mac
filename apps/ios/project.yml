@@ -36,9 +36,10 @@ targets:
         type: folder
         buildPhase: resources
         optional: true
-    # The optional MoGe-2 learned-normal model (git-ignored, ~56 MB; see docs/LEARNED_NORMALS.md) is compiled into
-    # the bundle when present. A script phase rather than a source reference: Xcode fails the build on a missing
-    # .mlpackage even when XcodeGen marks the path optional, and builds without the model must still succeed.
+    # The MoGe-2 learned-normal model is not distributed (see docs/LEARNED_NORMALS.md), so builds leave it out. For
+    # local work and the learned-geometry tests, MATERIAL_LAB_BUNDLE_MODEL=YES compiles your own copy into the bundle.
+    # A script phase rather than a source reference: Xcode fails the build on a missing .mlpackage even when XcodeGen
+    # marks the path optional, and builds without the model must still succeed.
     postCompileScripts:
       - name: Bundle learned normal model (optional)
         basedOnDependencyAnalysis: false
@@ -47,8 +48,8 @@ targets:
           src="$SRCROOT/../../third_party/moge/build/MoGe2Normals.mlpackage"
           dst="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
           out="$dst/MoGe2Normals.mlmodelc"
-          if [ ! -d "$src" ]; then
-            echo "note: MoGe2Normals.mlpackage not found; building without the bundled learned-normal model"
+          if [ "${MATERIAL_LAB_BUNDLE_MODEL:-NO}" != YES ] || [ ! -d "$src" ]; then
+            echo "note: building without the learned-normal model"
             rm -rf "$out"
             exit 0
           fi

@@ -2984,16 +2984,6 @@
         }
       }
     },
-    "Install the MoGe-2 normal model to read mortar, grout and seams as recessed.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MoGe-2ノーマルモデルをインストールすると、モルタル、目地、継ぎ目を凹みとして扱えます。"
-          }
-        }
-      }
-    },
     "Installing the learned model…": {
       "localizations": {
         "ja": {
@@ -3128,6 +3118,27 @@
           "stringUnit": {
             "state": "translated",
             "value": "学習ジオメトリ"
+          }
+        }
+      }
+    },
+    "Learned geometry needs the MoGe-2 model, which Material Lab does not include. Install your own copy in Settings (⌘,) or set Learned geometry to 0.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "学習ジオメトリにはMoGe-2モデルが必要ですが、Material Labには含まれていません。設定（⌘,）でお手持ちのモデルをインストールするか、「学習ジオメトリ」を0にしてください。"
+          }
+        }
+      }
+    },
+    "Learned geometry uses Microsoft MoGe-2 (ViT-S, normal head), converted to Core ML and run entirely on this Mac. MoGe code: MIT License, © Microsoft Corporation. MoGe-2 model weights: CC BY-NC-SA 4.0, for non-commercial use only. DINOv2 modules: Apache License 2.0, © Meta Platforms, Inc. Nothing is downloaded at runtime.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "学習ジオメトリにはMicrosoft MoGe-2（ViT-S、ノーマルヘッド）をCore MLに変換して使い、処理はすべてこのMac上で行います。MoGeのコード：MITライセンス、© Microsoft Corporation。MoGe-2モデルの重み：CC BY-NC-SA 4.0（非営利目的のみ）。DINOv2モジュール：Apache License 2.0、© Meta Platforms, Inc. 実行時には何もダウンロードしません。"
           }
         }
       }
@@ -3404,6 +3415,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Material Lab"
+          }
+        }
+      }
+    },
+    "Material Lab does not include the MoGe-2 model, because Microsoft licenses its weights for non-commercial use only (CC BY-NC-SA 4.0). Learned geometry stays off until you install your own copy.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "MoGe-2モデルはMaterial Labに含まれていません。Microsoftがモデルの重みを非営利目的に限ってライセンスしているためです（CC BY-NC-SA 4.0）。お手持ちのモデルをインストールするまで、学習ジオメトリはオフのままです。"
           }
         }
       }
@@ -4115,6 +4136,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "オフ"
+          }
+        }
+      }
+    },
+    "Off: Material Lab does not include the MoGe-2 model, because its weights are licensed for non-commercial use. Install your own copy to read mortar, grout and seams as recessed.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "オフ：MoGe-2モデルは、重みのライセンスが非営利目的に限られているため、Material Labに含まれていません。お手持ちのモデルをインストールすると、モルタル、目地、継ぎ目を凹みとして扱えます。"
           }
         }
       }
@@ -5310,6 +5341,16 @@
         }
       }
     },
+    "Runs locally through Core ML; maps are editable estimates.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Core MLを使ってローカルで実行されます。マップは編集できる推定値です。"
+          }
+        }
+      }
+    },
     "Rusted steel": {
       "extractionState": "manual",
       "localizations": {
@@ -6130,6 +6171,16 @@
           "stringUnit": {
             "state": "translated",
             "value": ".pbrmaterialバンドル（すべてのマップとマニフェスト）は常に書き出されます。一緒に書き出す形式を選んでください。"
+          }
+        }
+      }
+    },
+    "The MoGe-2 model is not included: its weights are licensed for non-commercial use (CC BY-NC-SA 4.0).": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "MoGe-2モデルは含まれていません。モデルの重みのライセンスが非営利目的に限られているためです（CC BY-NC-SA 4.0）。"
           }
         }
       }

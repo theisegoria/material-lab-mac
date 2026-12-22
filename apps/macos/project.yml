@@ -48,8 +48,8 @@ targets:
         product: MaterialLabSounds
       - target: QuickLookThumbnail
         embed: true
-    # The optional MoGe-2 learned-normal model (git-ignored; see docs/LEARNED_NORMALS.md) is compiled into
-    # Contents/Resources/Models when present, as on iOS; builds without it still succeed.
+    # The MoGe-2 learned-normal model is not distributed (see docs/LEARNED_NORMALS.md), so builds leave it out. For
+    # local work, MATERIAL_LAB_BUNDLE_MODEL=YES compiles your own copy into Contents/Resources/Models, as on iOS.
     postCompileScripts:
       - name: Bundle learned normal model (optional)
         basedOnDependencyAnalysis: false
@@ -57,8 +57,8 @@ targets:
           set -eu
           src="$SRCROOT/../../third_party/moge/build/MoGe2Normals.mlpackage"
           dst="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Models"
-          if [ ! -d "$src" ]; then
-            echo "note: MoGe2Normals.mlpackage not found; building without the bundled learned-normal model"
+          if [ "${MATERIAL_LAB_BUNDLE_MODEL:-NO}" != YES ] || [ ! -d "$src" ]; then
+            echo "note: building without the learned-normal model"
             rm -rf "$dst"
             exit 0
           fi

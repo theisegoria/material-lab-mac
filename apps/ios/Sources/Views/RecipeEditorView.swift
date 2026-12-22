@@ -113,7 +113,7 @@ struct RecipeEditorView: View {
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Height, normals and AO are estimates inferred from color, not measured geometry. Learned geometry blends in surface normals predicted on this iPhone by a neural network, so recessed joints read as recessed even when they are paler than the surface.")
-                        Text("MoGe-2 (Microsoft, MIT licence) with DINOv2 (Meta, Apache 2.0). Runs locally; nothing is uploaded.")
+                        Text("MoGe-2 code (Microsoft, MIT licence) with DINOv2 (Meta, Apache 2.0). The model weights are licensed for non-commercial use only (CC BY-NC-SA 4.0). Runs locally; nothing is uploaded.")
                             .font(.caption2)
                     }
                 }
@@ -369,7 +369,8 @@ struct LearnedGeometryRows: View {
             RecipeSlider(title: store.recipe.depthGeometry ? String(localized: "Geometry guide") : String(localized: "Learned geometry"), symbol: "sparkles",
                          value: $store.recipe.guideNormalWeight, range: 0...1, step: 0.05,
                          format: "%.0f%%", percent: true, baseline: store.baselineRecipe.guideNormalWeight)
-                .disabled(!available)
+                // A recipe saved with learned geometry can still be turned down to 0 without a model.
+                .disabled(!available && store.recipe.guideNormalWeight == 0)
                 .accessibilityIdentifier("learned-geometry")
             if let progress = store.learnedProgress, store.recipe.guideNormalWeight > 0 {
                 HStack(spacing: 10) {
@@ -387,7 +388,7 @@ struct LearnedGeometryRows: View {
                 .accessibilityLabel(progress.coarse ? "Making a quick learned estimate" : "Estimating learned geometry")
                 .accessibilityValue(String(format: "%.0f percent", progress.fraction * 100))
             } else if !available && store.learnedModelChecked {
-                Text("Import the MoGe-2 normal model (.mlpackage) to enable learned geometry.")
+                Text("Off: Material Capture does not include the MoGe-2 model, because its weights are licensed for non-commercial use. Import your own copy (.mlpackage) to turn it on.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

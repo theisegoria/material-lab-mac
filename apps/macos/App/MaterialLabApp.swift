@@ -151,10 +151,11 @@ enum MaterialLabAbout {
             ])
         }
         let credits = NSMutableAttributedString()
-        credits.append(text("Learned geometry\n", bold: true))
-        credits.append(text("MoGe-2 (ViT-S normal) \u{00A9} Microsoft Corporation, MIT License.\n"))
+        credits.append(text(String(localized: "Learned geometry") + "\n", bold: true))
+        credits.append(text(String(localized: "The MoGe-2 model is not included: its weights are licensed for non-commercial use (CC BY-NC-SA 4.0).") + "\n"))
+        credits.append(text("MoGe code \u{00A9} Microsoft Corporation, MIT License.\n"))
         credits.append(text("DINOv2 \u{00A9} Meta Platforms, Inc., Apache License 2.0.\n"))
-        credits.append(text("Runs locally through Core ML; maps are editable estimates."))
+        credits.append(text(String(localized: "Runs locally through Core ML; maps are editable estimates.")))
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
         NSApp.activate(ignoringOtherApps: true)
     }

@@ -59,7 +59,7 @@ final class LearnedModelStore {
         LearnedNormalEstimator.shared.computeUnits = cpuOnly ? .cpuOnly : .all
     }
 
-    /// A model ships inside the app bundle (Contents/Resources/Models).
+    /// This build has a model in its bundle (Contents/Resources/Models). Releases never do.
     let hasBuiltInModel = LearnedNormalEstimator.bundledModelURL != nil
 
     /// Resolves the active model: user-installed, then built in, then MATERIAL_LAB_MOGE_MODEL.
@@ -139,9 +139,10 @@ final class LearnedModelStore {
         }
     }
 
-    static let attribution = """
+    static let attribution = String(localized: """
     Learned geometry uses Microsoft MoGe-2 (ViT-S, normal head), converted to Core ML and run \
-    entirely on this Mac. MoGe code and weights: MIT License, © Microsoft Corporation. \
-    DINOv2 modules: Apache License 2.0, © Meta Platforms, Inc. Nothing is downloaded at runtime.
-    """
+    entirely on this Mac. MoGe code: MIT License, © Microsoft Corporation. MoGe-2 model weights: \
+    CC BY-NC-SA 4.0, for non-commercial use only. DINOv2 modules: Apache License 2.0, \
+    © Meta Platforms, Inc. Nothing is downloaded at runtime.
+    """)
 }

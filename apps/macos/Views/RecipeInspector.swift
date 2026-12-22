@@ -351,7 +351,8 @@ private struct LearnedGeometryRow: View {
                 range: MaterialRecipe.Range.guideNormalWeight, digits: 2,
                 help: String(localized: "Weight of MoGe-2 learned geometry: large-scale form and which way the fine detail points. 0 analytic only; at 1 the fine grain still comes from the photo, oriented by the learned surface.")
             )
-            .disabled(!available)
+            // A recipe saved with learned geometry can still be turned down to 0 without a model.
+            .disabled(!available && store.recipe.guideNormalWeight == 0)
             footnote
         }
         .animation(.easeOut(duration: 0.2), value: learned.isRunning)
@@ -367,7 +368,7 @@ private struct LearnedGeometryRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(learned.status == .installing
                          ? "Installing the learned model…"
-                         : "Install the MoGe-2 normal model to read mortar, grout and seams as recessed.")
+                         : "Off: Material Lab does not include the MoGe-2 model, because its weights are licensed for non-commercial use. Install your own copy to read mortar, grout and seams as recessed.")
                         .fixedSize(horizontal: false, vertical: true)
                     SettingsLink {
                         Text("Open Learned Geometry Settings…")
