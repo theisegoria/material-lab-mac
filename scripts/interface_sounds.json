@@ -1,0 +1,29 @@
+{
+  "script": "scripts/interface_sounds.py",
+  "folders": {
+    "apps/macos/Resources/Sounds": ["import", "deriveComplete", "exportComplete", "batchComplete", "variantCreated", "error"],
+    "apps/ios/Resources/Sounds": ["captureSaved", "deriveComplete", "exportComplete", "error"]},
+  "cues": {
+    "import": {"about": "A pebble set down on a tile", "frames": 13440, "level": -22.9, "voices": [
+      {"voice": "strike", "on": "stone", "hz": 880},
+      {"voice": "strike", "on": "ceramic", "hz": 1320, "at": 0.006, "gain": 0.35}]},
+    "deriveComplete": {"about": "A small cup tapped twice, the second note higher", "frames": 20160, "level": -18.6, "voices": [
+      {"voice": "strike", "on": "ceramic", "hz": 988, "gain": 0.8},
+      {"voice": "strike", "on": "ceramic", "hz": 1319, "at": 0.12, "ring": 1.3}]},
+    "exportComplete": {"about": "A ceramic lid settling onto a jar", "frames": 16320, "level": -15.5, "voices": [
+      {"voice": "strike", "on": "stone", "hz": 620, "gain": 0.5},
+      {"voice": "strike", "on": "ceramic", "hz": 1175, "at": 0.045, "ring": 1.3}]},
+    "batchComplete": {"about": "Three rising clinks, the last one left to ring", "frames": 48480, "level": -15.0, "voices": [
+      {"voice": "strike", "on": "ceramic", "hz": 784, "gain": 0.7},
+      {"voice": "strike", "on": "ceramic", "hz": 988, "at": 0.13, "gain": 0.8},
+      {"voice": "strike", "on": "ceramic", "hz": 1175, "at": 0.26, "ring": 2.6}]},
+    "variantCreated": {"about": "A dry brush flick that ends in a light tap", "frames": 9600, "level": -23.0, "voices": [
+      {"voice": "swish", "low": 1400, "high": 2600, "last": 0.07, "gain": 0.6},
+      {"voice": "strike", "on": "stone", "hz": 1100, "at": 0.065}]},
+    "error": {"about": "Two muted stone taps, the second lower", "frames": 25920, "level": -18.1, "voices": [
+      {"voice": "strike", "on": "stone", "hz": 520, "gain": 0.9, "ring": 1.4},
+      {"voice": "strike", "on": "stone", "hz": 390, "at": 0.17, "ring": 1.8}]},
+    "captureSaved": {"about": "A small tile set gently into place", "frames": 8160, "level": -19.6, "voices": [
+      {"voice": "strike", "on": "ceramic", "hz": 1175, "ring": 0.6},
+      {"voice": "strike", "on": "stone", "hz": 780, "at": 0.004, "gain": 0.4}]}}
+}
