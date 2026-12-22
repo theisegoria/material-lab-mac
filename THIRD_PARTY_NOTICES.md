@@ -1,6 +1,6 @@
 # Third-party notices
 
-Material Lab's own source is MIT-licensed (see [LICENSE](LICENSE)). The releases include no third-party model; the repository contains a script that converts one you supply.
+Material Lab's own source is MIT-licensed (see [LICENSE](LICENSE)). Releases from 1.7.0 include no third-party model; Mac releases up to 1.5.0 and command-line releases up to 1.3.0 contain the converted model described below. The repository contains a script that converts one you supply.
 
 ## MoGe-2 (Microsoft)
 

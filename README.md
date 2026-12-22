@@ -27,7 +27,8 @@ The method is documented in [docs/DERIVATION.md](docs/DERIVATION.md), the learne
 ## Download
 
 Get the Mac app's DMG from [Releases](https://github.com/theisegoria/material-lab-mac/releases/latest) and drag
-Material Lab to Applications. The optional learned-geometry model is not included. Requires macOS 27 on Apple silicon. Releases
+Material Lab to Applications. Versions up to 1.5.0 still contain the learned-geometry model, whose weights Microsoft now
+licenses for non-commercial use only. From 1.7.0 it is optional and not included. Requires macOS 27 on Apple silicon. Releases
 are signed with a Developer ID but not notarized: the first time, right-click the app in Applications and choose
 **Open**, then **Open** again. The command-line tool is also packaged on its own at
 [theisegoria/material-lab-cli](https://github.com/theisegoria/material-lab-cli). The iPhone app's source is here
@@ -43,7 +44,7 @@ Requirements: Xcode 27, an Apple Silicon Mac, CMake and Ninja. XcodeGen regenera
     ./scripts/build_and_run.sh ios-sim    # builds the iOS app for the simulator, unsigned
     ./scripts/install_cli.sh              # builds the CLI and installs it, its man page and completions to ~/.local
 
-The learned-geometry model is in neither the repository nor the releases. [docs/LEARNED_NORMALS.md](docs/LEARNED_NORMALS.md) records its licence and shows how to convert your own copy, which the app installs through Settings. `scripts/package_macos_release.sh VERSION` builds, signs and packages the `.dmg`, and fails if a model gets into it.
+The learned-geometry model is not in the repository, and builds made from it no longer include it. [docs/LEARNED_NORMALS.md](docs/LEARNED_NORMALS.md) records its licence and shows how to convert your own copy, which the app installs through Settings. `scripts/package_macos_release.sh VERSION` builds, signs and packages the `.dmg`, and fails if a model gets into it.
 
 ## Command line
 
